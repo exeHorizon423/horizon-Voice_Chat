@@ -1,0 +1,12 @@
+# Horizon Voice
+#
+# public-ip:   the address players type into the app (your server's public IP).
+#              The plugin itself listens on all addresses; this is only shown in /horizonvoice status.
+# tcp-port:    control connection (login, players, friends, calls).
+# udp-port:    voice. Both ports must be open in your hosting panel / firewall (TCP and UDP).
+public-ip: "0.0.0.0"
+tcp-port: 24454
+udp-port: 24455
+server-name: "My Server"
+# Let the same player log in from a second phone (the newest login wins only if this is true).
+allow-second-device: false

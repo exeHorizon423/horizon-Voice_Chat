@@ -1,0 +1,15 @@
+name: HorizonVoice
+version: '${version}'
+main: dev.horizonvoice.paper.HorizonVoicePlugin
+api-version: '26.3'
+description: Voice chat relay for the Horizon Voice phone app.
+commands:
+  horizonvoice:
+    description: Horizon Voice admin command
+    usage: /horizonvoice <status|reload>
+    permission: horizonvoice.admin
+    aliases: [hvoice]
+permissions:
+  horizonvoice.admin:
+    description: Use /horizonvoice
+    default: op
