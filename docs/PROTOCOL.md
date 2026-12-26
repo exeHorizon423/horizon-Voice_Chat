@@ -69,7 +69,7 @@ u64  counter      (per session, increases by 1 per packet)
 ...  AEAD ciphertext + 16-byte tag
 ```
 
-- Cipher: ChaCha20-Poly1305. Key = `key` from `welcome`. Nonce = 4 zero bytes + `counter` (8 bytes, big-endian). Associated data = the 13-byte header.
+- Cipher: ChaCha20-Poly1305. Key = `key` from `welcome`. Nonce = 4-byte direction prefix (`0` phone to server, `1` server to phone) + `counter` (8 bytes, big-endian). Both directions share one key, so the prefix keeps the two counters from ever repeating a nonce. Associated data = the 13-byte header.
 - Plaintext: `u8 kind` + payload.
   - `kind 0` voice: `u32 timestamp` (48 kHz samples, wraps) + Opus frame (20 ms). Empty Opus frame is not sent; silence is simply not sent (DTX).
   - `kind 1` keep-alive: empty. Sent every 5 s so the server learns the phone's current address (NAT, Wi-Fi to mobile data switch).
