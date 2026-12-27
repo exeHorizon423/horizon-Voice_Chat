@@ -16,6 +16,6 @@ Relays voice between phones running the Horizon Voice app. It never decodes audi
 ## Notes
 - No identity check beyond the whitelist: anyone who knows a whitelisted name can use it. This is a
   deliberate choice of the server owner.
-- If the build says it cannot find `io.papermc.paper:paper-api`, set the right version in
-  `paper/build.gradle.kts` (`paperApiVersion`).
+- Paper 26.x needs Java 25 on the server. The API version is set in `paper/build.gradle.kts`
+  (`paperApiVersion`, default `26.3.build.+`).
 - Tests of the voice logic: `bash plugin/run-core-tests.sh` (needs only a JDK).

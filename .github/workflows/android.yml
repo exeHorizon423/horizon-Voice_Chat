@@ -5,6 +5,9 @@ on:
   pull_request:
     paths: ["android/**", "core/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+env:
+  # Newer CMake refuses the old CMakeLists of the bundled libopus unless told the policy level.
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
 jobs:
   apk:
     runs-on: ubuntu-latest

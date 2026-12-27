@@ -4,6 +4,9 @@ on:
     paths: ["core/**", ".github/workflows/core.yml"]
   pull_request:
     paths: ["core/**", ".github/workflows/core.yml"]
+env:
+  # Newer CMake refuses the old CMakeLists of the bundled libopus unless told the policy level.
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
 jobs:
   test:
     runs-on: ubuntu-latest

@@ -2,15 +2,14 @@ plugins {
     java
 }
 
-// The Paper API version for Minecraft 26.3. If the build cannot find it, change this one line
-// (see https://papermc.io/downloads/paper for the exact version string).
-val paperApiVersion: String = (findProperty("paperApiVersion") as String?) ?: "26.3-R0.1-SNAPSHOT"
+// Paper 26.x publishes its API as 26.<minor>.build.<N> and needs Java 25.
+val paperApiVersion: String = (findProperty("paperApiVersion") as String?) ?: "26.3.build.+"
 
 group = "dev.horizonvoice"
 version = "0.1.0"
 
 java {
-    toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+    toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 }
 
 repositories {
