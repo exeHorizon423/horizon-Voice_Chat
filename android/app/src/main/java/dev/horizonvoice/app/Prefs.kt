@@ -33,6 +33,15 @@ class Prefs(context: Context) {
         get() = p.getString("user", "") ?: ""
         set(v) = p.edit().putString("user", v).apply()
 
+    /** Where the floating microphone icon was left (screen pixels); -1 = not moved yet. */
+    var overlayX: Int
+        get() = p.getInt("overlay_x", -1)
+        set(v) = p.edit().putInt("overlay_x", v).apply()
+
+    var overlayY: Int
+        get() = p.getInt("overlay_y", -1)
+        set(v) = p.edit().putInt("overlay_y", v).apply()
+
     val hasServer: Boolean get() = host.isNotBlank() && userName.isNotBlank()
 
     fun config() = ServerConfig(host.trim(), tcpPort, udpPort, userName.trim())
