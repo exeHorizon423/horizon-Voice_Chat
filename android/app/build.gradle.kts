@@ -12,16 +12,28 @@ android {
         applicationId = "dev.horizonvoice.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         // The Rust core (libhorizon_voice_jni.so) is built for these ABIs by CI into src/main/jniLibs.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
+    // One fixed signing key for every build. Without it each CI run signs with a fresh random
+    // debug key and the phone refuses to update the installed app (install error -7).
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("horizon-voice.keystore")
+            storePassword = "horizonvoice"
+            keyAlias = "horizonvoice"
+            keyPassword = "horizonvoice"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }
