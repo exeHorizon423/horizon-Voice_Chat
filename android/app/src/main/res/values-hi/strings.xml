@@ -124,4 +124,8 @@
     <string name="overlay_alone">अभी कोई और नहीं है</string>
     <string name="diag_udp">वॉइस लिंक (UDP) सर्वर तक पहुँच रहा है</string>
     <string name="diag_udp_hint">OFF का मतलब है कि आवाज़ अभी नहीं जा सकती: होस्ट को UDP पोर्ट खोलना होगा। सर्वर हर 5 सेकंड में टेस्ट पैकेट का जवाब देता है, इसलिए जुड़ने के कुछ सेकंड बाद यह ON हो जाना चाहिए।</string>
+    <string name="err_refused">पता मिला, लेकिन उस पोर्ट पर कोई सुन नहीं रहा। सर्वर बंद हो सकता है, प्लगइन लोड नहीं हुआ हो सकता है, या TCP पोर्ट ग़लत है।</string>
+    <string name="err_timeout">कोई जवाब नहीं (टाइमआउट)। IP नंबर जाँचें और देखें कि होस्ट ने यह पोर्ट खोला है।</string>
+    <string name="err_bad_host">यह सर्वर पता सही नहीं लगता। IP नंबर डालें, जैसे 148.113.0.9।</string>
+    <string name="err_not_voice">कुछ जवाब आया, लेकिन वह Horizon Voice प्लगइन नहीं है। config.yml वाला वॉइस TCP पोर्ट डालें, Minecraft वाला नहीं।</string>
 </resources>

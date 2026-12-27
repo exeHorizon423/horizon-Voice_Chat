@@ -124,4 +124,8 @@
     <string name="overlay_alone">Nobody else is here yet</string>
     <string name="diag_udp">Voice link (UDP) reaches the server</string>
     <string name="diag_udp_hint">OFF means voice cannot travel yet: the host must forward the UDP port. The server answers a test packet every 5 seconds, so this turns ON a few seconds after connecting.</string>
+    <string name="err_refused">The address answered, but nothing is listening on that port. The server may be off, the plugin not loaded, or the TCP port is wrong.</string>
+    <string name="err_timeout">No answer at all (timed out). Check the IP number, and that the host has opened this port.</string>
+    <string name="err_bad_host">That server address does not look right. Use the IP number, for example 148.113.0.9.</string>
+    <string name="err_not_voice">Something answered, but it is not the Horizon Voice plugin. Use the voice TCP port from config.yml, not the Minecraft port.</string>
 </resources>

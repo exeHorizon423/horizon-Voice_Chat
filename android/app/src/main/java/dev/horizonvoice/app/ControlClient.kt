@@ -227,28 +227,42 @@ class ControlClient(
     }
 
     companion object {
-        /** One-shot login test used by the server screen. Returns null on success, else an error code. */
-        fun check(host: String, port: Int, name: String): String? {
+        /**
+         * One-shot login test used by the server screen. Returns null on success, else an error code:
+         * "refused" (nothing listens on that port), "timeout" (no answer at all), "bad_host",
+         * "not_voice" (something answered but it is not the voice plugin) or the server's own code.
+         */
+        fun check(host: String, port: Int, name: String, timeoutMs: Int = 4000): String? {
             return try {
                 Socket().use { s ->
-                    s.connect(InetSocketAddress(host, port), 4000)
-                    s.soTimeout = 4000
+                    s.connect(InetSocketAddress(host, port), timeoutMs)
+                    s.soTimeout = timeoutMs
                     s.getOutputStream().write(Protocol.encode(Protocol.hello(name, "check")))
                     s.getOutputStream().flush()
                     val input = DataInputStream(s.getInputStream())
                     val n = input.readInt()
-                    if (n <= 0 || n > Protocol.MAX_FRAME) return "bad_frame"
+                    if (n <= 0 || n > Protocol.MAX_FRAME) return "not_voice"
                     val body = ByteArray(n)
                     input.readFully(body)
                     val m = JSONObject(String(body, Charsets.UTF_8))
                     when (m.optString("t")) {
                         "welcome" -> null
                         "error" -> m.optString("code", "bad_frame")
-                        else -> "bad_frame"
+                        else -> "not_voice"
                     }
                 }
-            } catch (_: Exception) {
-                "unreachable"
+            } catch (e: java.net.ConnectException) {
+                "refused"
+            } catch (e: java.net.SocketTimeoutException) {
+                // A timeout while connecting means the packets are dropped (wrong IP, closed port);
+                // a timeout after connecting means something accepted but never spoke our protocol.
+                if (e.message?.contains("connect", ignoreCase = true) == true) "timeout" else "not_voice"
+            } catch (e: java.net.UnknownHostException) {
+                "bad_host"
+            } catch (e: java.io.IOException) {
+                if (e is java.net.NoRouteToHostException) "timeout" else "not_voice"
+            } catch (e: Exception) {
+                "not_voice"
             }
         }
     }
