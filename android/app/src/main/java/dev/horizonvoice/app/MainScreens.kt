@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
@@ -63,6 +64,11 @@ import kotlinx.coroutines.delay
 fun MainScreen(prefs: Prefs, onChangeServer: () -> Unit) {
     val st by VoiceHub.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf(0) }
+    // The floating icon can ask the app to open on a particular tab (Groups).
+    val wanted by VoiceHub.openTab.collectAsState()
+    LaunchedEffect(wanted) {
+        wanted?.let { tab = it; VoiceHub.openTab.value = null }
+    }
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -71,19 +77,26 @@ fun MainScreen(prefs: Prefs, onChangeServer: () -> Unit) {
                     NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text(stringResource(R.string.tab_home)) })
                     NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Filled.Person, null) }, label = { Text(stringResource(R.string.tab_players)) })
                     NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Filled.Star, null) }, label = { Text(stringResource(R.string.tab_friends)) })
+                    NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Filled.Face, null) }, label = { Text(stringResource(R.string.tab_groups)) })
                 }
             },
         ) { padding ->
-            Box(Modifier.padding(padding).fillMaxSize()) {
-                when (tab) {
-                    0 -> HomeTab(prefs, st, onChangeServer)
-                    1 -> PlayersTab(st)
-                    else -> FriendsTab(st)
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                val ring = st.ring
+                if (ring != null && st.room == null && st.call == null) GroupRingBanner(ring)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (tab) {
+                        0 -> HomeTab(prefs, st, onChangeServer)
+                        1 -> PlayersTab(st)
+                        2 -> FriendsTab(st)
+                        else -> GroupsTab(st, prefs.userName)
+                    }
                 }
             }
         }
         val call = st.call
-        if (call != null) CallScreen(call)
+        val room = st.room
+        if (room != null) RoomScreen(room, prefs.userName) else if (call != null) CallScreen(call)
     }
 }
 
@@ -233,7 +246,7 @@ private fun FriendsTab(st: ClientState) {
                             Text(stringResource(if (f.online) R.string.friend_online else R.string.friend_offline), color = Muted, fontSize = 13.sp)
                         }
                         TextButton(onClick = { client?.friendRemove(f.name) }) { Text(stringResource(R.string.friend_remove)) }
-                        Button(enabled = connected && f.online && st.call == null, onClick = { client?.callStart(f.name) }) {
+                        Button(enabled = connected && f.online && st.call == null && st.room == null, onClick = { client?.callStart(f.name) }) {
                             Icon(Icons.Filled.Call, contentDescription = stringResource(R.string.friend_call))
                         }
                     }

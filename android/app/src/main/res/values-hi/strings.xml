@@ -94,4 +94,34 @@
     <string name="diag_hint">जुड़ें दबाने के बाद स्टेटस बार में Horizon Voice का नोटिफ़िकेशन बना रहता है। अगर गेम खोलने पर भी ऐप बंद हो जाए, तो बैटरी को Unrestricted करें और ऐप को रीसेंट ऐप्स में लॉक करें।</string>
     <string name="err_service">Android ने बैकग्राउंड सर्विस शुरू करने की अनुमति नहीं दी। नीचे त्रुटि देखें।</string>
     <string name="notif_running">बैकग्राउंड में चल रहा है। वेक लॉक चालू।</string>
+    <string name="tab_groups">ग्रुप</string>
+    <string name="groups_title">ग्रुप</string>
+    <string name="groups_new">नया ग्रुप</string>
+    <string name="groups_name_hint">ग्रुप का नाम</string>
+    <string name="groups_pick">किसे जोड़ना है चुनें</string>
+    <string name="groups_create">बनाएं</string>
+    <string name="groups_none">अभी कोई ग्रुप नहीं है। एक बनाइए और दोस्तों को जोड़िए। ग्रुप में सब एक साथ बात करते हैं, फ़ोन कॉल की तरह।</string>
+    <string name="groups_owner" formatted="true">मालिक: %1$s</string>
+    <string name="groups_in_call" formatted="true">कॉल में: %1$s</string>
+    <string name="groups_join">कॉल में जुड़ें</string>
+    <string name="groups_start">कॉल शुरू करें</string>
+    <string name="groups_add_member">व्यक्ति जोड़ें</string>
+    <string name="groups_add_hint">खिलाड़ी का यूज़रनेम</string>
+    <string name="groups_leave">ग्रुप छोड़ें</string>
+    <string name="groups_delete">ग्रुप हटाएं</string>
+    <string name="groups_ok">हो गया</string>
+    <string name="groups_started" formatted="true">%1$s ने %2$s में ग्रुप कॉल शुरू की</string>
+    <string name="groups_dismiss">अभी नहीं</string>
+    <string name="room_members">इस कॉल में</string>
+    <string name="room_you">आप</string>
+    <string name="room_leave">कॉल छोड़ें</string>
+    <string name="notif_in_group" formatted="true">ग्रुप कॉल: %1$s</string>
+    <string name="overlay_idle">कॉल में नहीं हैं</string>
+    <string name="overlay_with">इनसे बात हो रही है</string>
+    <string name="overlay_group" formatted="true">ग्रुप: %1$s</string>
+    <string name="overlay_open">ऐप खोलें</string>
+    <string name="overlay_groups">ग्रुप</string>
+    <string name="overlay_alone">अभी कोई और नहीं है</string>
+    <string name="diag_udp">वॉइस लिंक (UDP) सर्वर तक पहुँच रहा है</string>
+    <string name="diag_udp_hint">OFF का मतलब है कि आवाज़ अभी नहीं जा सकती: होस्ट को UDP पोर्ट खोलना होगा। सर्वर हर 5 सेकंड में टेस्ट पैकेट का जवाब देता है, इसलिए जुड़ने के कुछ सेकंड बाद यह ON हो जाना चाहिए।</string>
 </resources>

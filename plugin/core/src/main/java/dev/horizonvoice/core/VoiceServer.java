@@ -15,6 +15,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -57,6 +58,7 @@ public final class VoiceServer {
     private final Map<String, Set<String>> incoming = new HashMap<>();
     private final Map<String, Set<String>> outgoing = new HashMap<>();
     private final Map<String, String> display = new HashMap<>();
+    private final Map<String, Group> groups = new LinkedHashMap<>(); // id -> group, under lock
     private final AtomicInteger connCount = new AtomicInteger();
     private final Conn.Listener handler = new Handler();
 
@@ -80,6 +82,7 @@ public final class VoiceServer {
             throw new IllegalStateException("already started");
         }
         loadFriends();
+        loadGroups();
         InetAddress bind = cfg.bindAddress() == null || cfg.bindAddress().isBlank()
                 ? null : InetAddress.getByName(cfg.bindAddress());
         ServerSocket t = new ServerSocket();
@@ -307,6 +310,29 @@ public final class VoiceServer {
                 }
                 break;
             }
+            case "group_create":
+                groupCreate(s, msg);
+                break;
+            case "group_add":
+                groupAdd(s, Json.str(msg, "id"), Json.str(msg, "name"));
+                break;
+            case "group_remove":
+                groupRemove(s, Json.str(msg, "id"), Json.str(msg, "name"));
+                break;
+            case "group_leave":
+                groupLeave(s, Json.str(msg, "id"));
+                break;
+            case "group_delete":
+                groupDelete(s, Json.str(msg, "id"));
+                break;
+            case "group_join":
+                groupJoin(s, Json.str(msg, "id"));
+                break;
+            case "group_call_leave":
+                synchronized (lock) {
+                    leaveRoom(s);
+                }
+                break;
             default:
                 c.send(Conn.error("bad_frame", "unknown type"));
         }
@@ -392,7 +418,9 @@ public final class VoiceServer {
                     "key", Base64.getEncoder().encodeToString(aead),
                     "udp_port", (long) udpPort()));
             c.send(friendState(k));
+            c.send(groupState(k));
             notifyFriends(k);
+            notifyGroupMates(k);
         }
     }
 
@@ -406,7 +434,9 @@ public final class VoiceServer {
         if (call != null) {
             endCall(call, "ended");
         }
+        leaveRoom(s);
         notifyFriends(s.key);
+        notifyGroupMates(s.key);
     }
 
     private void notifyFriends(String k) {
@@ -560,7 +590,7 @@ public final class VoiceServer {
     private void callStart(Session a, String arg) {
         String bk = key(arg);
         synchronized (lock) {
-            if (a.call != null) {
+            if (a.call != null || a.room != null) {
                 a.conn.send(Conn.error("busy", "you are already in a call"));
                 return;
             }
@@ -573,7 +603,7 @@ public final class VoiceServer {
                 a.conn.send(Conn.error("offline", "that friend is not connected"));
                 return;
             }
-            if (b.call != null) {
+            if (b.call != null || b.room != null) {
                 a.conn.send(Conn.error("busy", "that friend is busy"));
                 return;
             }
@@ -656,6 +686,392 @@ public final class VoiceServer {
         call.b.conn.send(obj("t", "call_state", "name", call.a.name, "state", state));
     }
 
+    // ------------------------------------------------------------ groups
+
+    static final int MAX_GROUPS_PER_PLAYER = 20;
+    static final int MAX_GROUP_MEMBERS = 20;
+    static final int MAX_GROUP_NAME = 24;
+
+    /** A saved group of players. Fields change only under the server lock. */
+    private static final class Group {
+        final String id;
+        String name;
+        String owner; // key
+        final Set<String> members = new java.util.LinkedHashSet<>(); // keys
+        Session.Room room; // live voice room, null when nobody is in it
+
+        Group(String id, String name, String owner) {
+            this.id = id;
+            this.name = name;
+            this.owner = owner;
+        }
+    }
+
+    private static String cleanGroupName(String n) {
+        if (n == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n.length() && sb.length() < MAX_GROUP_NAME; i++) {
+            char ch = n.charAt(i);
+            if (ch < 0x20 || ch == 0x7f || ch == '\t' || ch == ',') {
+                continue;
+            }
+            sb.append(ch);
+        }
+        String t = sb.toString().trim();
+        return t.isEmpty() ? null : t;
+    }
+
+    private void groupResult(Session s, String id, boolean ok, String msg) {
+        s.conn.send(obj("t", "group_result", "id", id == null ? "" : id, "ok", ok, "msg", msg));
+    }
+
+    private int groupsOf(String key) {
+        int n = 0;
+        for (Group g : groups.values()) {
+            if (g.members.contains(key)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private Map<String, Object> groupState(String k) {
+        List<Object> list = new ArrayList<>();
+        for (Group g : groups.values()) {
+            if (!g.members.contains(k)) {
+                continue;
+            }
+            List<Object> ms = new ArrayList<>();
+            for (String m : g.members) {
+                ms.add(obj("name", disp(m), "online", byName.containsKey(m)));
+            }
+            List<Object> live = new ArrayList<>();
+            if (g.room != null) {
+                for (Session r : g.room.members) {
+                    live.add(r.name);
+                }
+            }
+            list.add(obj("id", g.id, "name", g.name, "owner", disp(g.owner), "members", ms, "live", live));
+        }
+        return obj("t", "group_state", "groups", list);
+    }
+
+    private void pushGroupState(Collection<String> keys) {
+        for (String k : keys) {
+            Session s = byName.get(k);
+            if (s != null) {
+                s.conn.send(groupState(k));
+            }
+        }
+    }
+
+    /** Someone came online or went offline: refresh every group they are in. */
+    private void notifyGroupMates(String k) {
+        Set<String> mates = new java.util.LinkedHashSet<>();
+        for (Group g : groups.values()) {
+            if (g.members.contains(k)) {
+                mates.addAll(g.members);
+            }
+        }
+        mates.remove(k);
+        pushGroupState(mates);
+    }
+
+    private Group memberGroup(Session s, String id) {
+        Group g = id == null ? null : groups.get(id);
+        if (g == null || !g.members.contains(s.key)) {
+            groupResult(s, id, false, "No such group");
+            return null;
+        }
+        return g;
+    }
+
+    private void groupCreate(Session s, Map<String, Object> msg) {
+        String name = cleanGroupName(Json.str(msg, "name"));
+        if (name == null) {
+            groupResult(s, null, false, "Give the group a name");
+            return;
+        }
+        Object raw = msg.get("members");
+        List<String> wanted = new ArrayList<>();
+        if (raw instanceof List<?> l) {
+            for (Object o : l) {
+                if (o instanceof String str && wanted.size() < MAX_GROUP_MEMBERS) {
+                    wanted.add(str);
+                }
+            }
+        }
+        synchronized (lock) {
+            if (groupsOf(s.key) >= MAX_GROUPS_PER_PLAYER) {
+                groupResult(s, null, false, "Too many groups");
+                return;
+            }
+            String id;
+            do {
+                id = Integer.toHexString(RANDOM.nextInt(0x10000000) | 0x10000000);
+            } while (groups.containsKey(id));
+            Group g = new Group(id, name, s.key);
+            g.members.add(s.key);
+            int skipped = 0;
+            for (String w : wanted) {
+                String canon = w.length() > MAX_NAME ? null : directory.canonicalName(w);
+                if (canon == null || g.members.size() >= MAX_GROUP_MEMBERS) {
+                    skipped++;
+                    continue;
+                }
+                display.put(key(canon), canon);
+                g.members.add(key(canon));
+            }
+            groups.put(id, g);
+            saveGroups();
+            groupResult(s, id, true, skipped == 0 ? "Group created" : "Group created, " + skipped + " name(s) not found");
+            pushGroupState(g.members);
+        }
+    }
+
+    private void groupAdd(Session s, String id, String who) {
+        if (who == null || who.isEmpty() || who.length() > MAX_NAME || hasControl(who)) {
+            groupResult(s, id, false, "Bad name");
+            return;
+        }
+        synchronized (lock) {
+            Group g = memberGroup(s, id);
+            if (g == null) {
+                return;
+            }
+            String canon = directory.canonicalName(who);
+            if (canon == null) {
+                groupResult(s, id, false, "Player not found on this server");
+            } else if (g.members.contains(key(canon))) {
+                groupResult(s, id, true, "Already in the group");
+            } else if (g.members.size() >= MAX_GROUP_MEMBERS) {
+                groupResult(s, id, false, "Group is full");
+            } else if (groupsOf(key(canon)) >= MAX_GROUPS_PER_PLAYER) {
+                groupResult(s, id, false, "That player is in too many groups");
+            } else {
+                display.put(key(canon), canon);
+                g.members.add(key(canon));
+                saveGroups();
+                groupResult(s, id, true, "Added " + canon);
+                pushGroupState(g.members);
+            }
+        }
+    }
+
+    private void groupRemove(Session s, String id, String who) {
+        if (who == null || who.isEmpty() || who.length() > MAX_NAME || hasControl(who)) {
+            groupResult(s, id, false, "Bad name");
+            return;
+        }
+        synchronized (lock) {
+            Group g = memberGroup(s, id);
+            if (g == null) {
+                return;
+            }
+            String wk = key(who);
+            if (!g.owner.equals(s.key)) {
+                groupResult(s, id, false, "Only the group owner can remove people");
+            } else if (!g.members.contains(wk)) {
+                groupResult(s, id, false, "Not in the group");
+            } else if (wk.equals(s.key)) {
+                groupResult(s, id, false, "Use leave to leave your own group");
+            } else {
+                Set<String> audience = dropMember(g, wk);
+                groupResult(s, id, true, "Removed " + disp(wk));
+                pushGroupState(audience);
+            }
+        }
+    }
+
+    private void groupLeave(Session s, String id) {
+        synchronized (lock) {
+            Group g = memberGroup(s, id);
+            if (g == null) {
+                return;
+            }
+            Set<String> audience = dropMember(g, s.key);
+            groupResult(s, id, true, "You left the group");
+            pushGroupState(audience);
+        }
+    }
+
+    /** Remove a member (they stay informed), hand over ownership, delete an empty group. Caller holds the lock. */
+    private Set<String> dropMember(Group g, String k) {
+        Set<String> before = new java.util.LinkedHashSet<>(g.members);
+        g.members.remove(k);
+        Session gone = byName.get(k);
+        if (gone != null && gone.room != null && g.room == gone.room) {
+            leaveRoom(gone);
+        }
+        if (g.members.isEmpty()) {
+            groups.remove(g.id);
+        } else if (g.owner.equals(k)) {
+            g.owner = g.members.iterator().next();
+        }
+        saveGroups();
+        return before;
+    }
+
+    private void groupDelete(Session s, String id) {
+        synchronized (lock) {
+            Group g = memberGroup(s, id);
+            if (g == null) {
+                return;
+            }
+            if (!g.owner.equals(s.key)) {
+                groupResult(s, id, false, "Only the group owner can delete it");
+                return;
+            }
+            Set<String> before = new java.util.LinkedHashSet<>(g.members);
+            if (g.room != null) {
+                for (Session m : new ArrayList<>(g.room.members)) {
+                    leaveRoom(m);
+                }
+            }
+            groups.remove(id);
+            saveGroups();
+            groupResult(s, id, true, "Group deleted");
+            pushGroupState(before); // everyone, the caller included, loses the group
+
+        }
+    }
+
+    private void groupJoin(Session s, String id) {
+        synchronized (lock) {
+            Group g = memberGroup(s, id);
+            if (g == null) {
+                return;
+            }
+            if (s.room != null && s.room == g.room) {
+                sendRoomState(g);
+                return;
+            }
+            if (s.call != null || s.room != null) {
+                s.conn.send(Conn.error("busy", "you are already in a call"));
+                return;
+            }
+            boolean first = g.room == null || g.room.members.isEmpty();
+            if (g.room == null) {
+                g.room = new Session.Room(g.id);
+            }
+            int slot = g.room.freeSlot();
+            if (slot < 0) {
+                s.conn.send(Conn.error("busy", "the call is full"));
+                return;
+            }
+            s.slot = slot;
+            s.room = g.room;
+            g.room.members.add(s);
+            sendRoomState(g);
+            if (first) {
+                for (String m : g.members) {
+                    Session o = byName.get(m);
+                    if (o != null && o != s && o.room == null && o.call == null) {
+                        o.conn.send(obj("t", "group_ring", "id", g.id, "name", g.name, "from", s.name));
+                    }
+                }
+            }
+            pushGroupState(g.members);
+        }
+    }
+
+    private void sendRoomState(Group g) {
+        List<Object> names = new ArrayList<>();
+        for (Session m : g.room.members) {
+            names.add(m.name);
+        }
+        for (Session m : g.room.members) {
+            m.conn.send(obj("t", "room_state", "id", g.id, "name", g.name, "members", names));
+        }
+    }
+
+    /** Take a phone out of its room, if any. Idempotent. Caller holds the lock. */
+    private void leaveRoom(Session s) {
+        Session.Room room = s.room;
+        if (room == null) {
+            return;
+        }
+        s.room = null;
+        room.members.remove(s);
+        s.conn.send(obj("t", "room_left", "id", room.groupId));
+        Group g = groups.get(room.groupId);
+        if (g == null) {
+            return;
+        }
+        if (room.members.isEmpty()) {
+            g.room = null;
+        } else {
+            sendRoomState(g);
+        }
+        pushGroupState(g.members);
+    }
+
+    private void loadGroups() {
+        Path f = groupsFile();
+        if (f == null || !Files.exists(f)) {
+            return;
+        }
+        synchronized (lock) {
+            try {
+                for (String line : Files.readAllLines(f, StandardCharsets.UTF_8)) {
+                    String[] parts = line.split("\t", -1);
+                    if (parts.length != 4 || parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) {
+                        continue;
+                    }
+                    Group g = new Group(parts[0], parts[1], key(parts[2]));
+                    display.put(key(parts[2]), parts[2]);
+                    for (String m : parts[3].split(",")) {
+                        if (!m.isEmpty()) {
+                            display.put(key(m), m);
+                            g.members.add(key(m));
+                        }
+                    }
+                    g.members.add(g.owner);
+                    groups.put(g.id, g);
+                }
+            } catch (IOException | RuntimeException e) {
+                log.log(Level.WARNING, "could not read groups file", e);
+            }
+        }
+    }
+
+    private Path groupsFile() {
+        Path f = cfg.friendsFile();
+        return f == null ? null : f.resolveSibling("groups.txt");
+    }
+
+    /** Caller holds the lock. */
+    private void saveGroups() {
+        Path f = groupsFile();
+        if (f == null) {
+            return;
+        }
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (Group g : groups.values()) {
+                StringBuilder ms = new StringBuilder();
+                for (String m : g.members) {
+                    if (ms.length() > 0) {
+                        ms.append(',');
+                    }
+                    ms.append(disp(m));
+                }
+                sb.append(g.id).append('\t').append(g.name).append('\t').append(disp(g.owner)).append('\t').append(ms).append('\n');
+            }
+            Path parent = f.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
+            Files.writeString(tmp, sb.toString(), StandardCharsets.UTF_8);
+            Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException e) {
+            log.log(Level.WARNING, "could not save groups file", e);
+        }
+    }
+
     // ------------------------------------------------------------ UDP
 
     private void udpLoop() {
@@ -711,11 +1127,30 @@ public final class VoiceServer {
             return;
         }
         int kind = pt[0] & 0xff;
+        if (kind == 1) {
+            // Answer the keep-alive so the phone can prove the UDP path works in both directions.
+            sendTo(s, new byte[] {1});
+            return;
+        }
         if (kind != 0) {
-            return; // kind 1 (keep-alive) only updates the address; unknown kinds are ignored
+            return; // unknown kinds are ignored
         }
         if (pt.length < 1 + 4 + 1) {
             return; // timestamp + at least one Opus byte
+        }
+        Session.Room room = s.room;
+        if (room != null) {
+            // Group room: tell the listeners which speaker this is (kind 2 = slot byte + timestamp + Opus).
+            byte[] out2 = new byte[pt.length + 1];
+            out2[0] = 2;
+            out2[1] = (byte) s.slot;
+            System.arraycopy(pt, 1, out2, 2, pt.length - 1);
+            for (Session m : room.members) {
+                if (m != s) {
+                    sendTo(m, out2);
+                }
+            }
+            return;
         }
         Session peer = s.partner();
         if (peer == null) {
@@ -727,6 +1162,21 @@ public final class VoiceServer {
         }
         byte[] out = PacketCrypto.seal(peer.aeadKey, peer.id, peer.sendCounter.incrementAndGet(),
                 PacketCrypto.DIR_SERVER_TO_CLIENT, pt);
+        try {
+            udp.send(new DatagramPacket(out, out.length, to));
+        } catch (IOException e) {
+            // phone unreachable; drop
+        }
+    }
+
+    /** Encrypt and send one plaintext datagram to a phone whose UDP address is known. */
+    private void sendTo(Session peer, byte[] plaintext) {
+        InetSocketAddress to = peer.udpAddr;
+        if (to == null) {
+            return;
+        }
+        byte[] out = PacketCrypto.seal(peer.aeadKey, peer.id, peer.sendCounter.incrementAndGet(),
+                PacketCrypto.DIR_SERVER_TO_CLIENT, plaintext);
         try {
             udp.send(new DatagramPacket(out, out.length, to));
         } catch (IOException e) {

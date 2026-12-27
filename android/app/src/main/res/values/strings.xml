@@ -94,4 +94,34 @@
     <string name="diag_hint">After you press Connect, a Horizon Voice notification stays in the status bar. If the app still closes when you open the game, turn battery to Unrestricted and lock the app in recent apps.</string>
     <string name="err_service">Android did not allow the background service to start. See the error below.</string>
     <string name="notif_running">Running in the background. Wake lock on.</string>
+    <string name="tab_groups">Groups</string>
+    <string name="groups_title">Groups</string>
+    <string name="groups_new">New group</string>
+    <string name="groups_name_hint">Group name</string>
+    <string name="groups_pick">Choose who to add</string>
+    <string name="groups_create">Create</string>
+    <string name="groups_none">No groups yet. Create one and add your friends. Everyone in a group talks together, like a phone call.</string>
+    <string name="groups_owner" formatted="true">Owner: %1$s</string>
+    <string name="groups_in_call" formatted="true">In the call: %1$s</string>
+    <string name="groups_join">Join call</string>
+    <string name="groups_start">Start call</string>
+    <string name="groups_add_member">Add person</string>
+    <string name="groups_add_hint">Player username</string>
+    <string name="groups_leave">Leave group</string>
+    <string name="groups_delete">Delete group</string>
+    <string name="groups_ok">Done</string>
+    <string name="groups_started" formatted="true">%1$s started a group call in %2$s</string>
+    <string name="groups_dismiss">Not now</string>
+    <string name="room_members">In this call</string>
+    <string name="room_you">you</string>
+    <string name="room_leave">Leave call</string>
+    <string name="notif_in_group" formatted="true">Group call: %1$s</string>
+    <string name="overlay_idle">Not in a call</string>
+    <string name="overlay_with">Talking with</string>
+    <string name="overlay_group" formatted="true">Group: %1$s</string>
+    <string name="overlay_open">Open app</string>
+    <string name="overlay_groups">Groups</string>
+    <string name="overlay_alone">Nobody else is here yet</string>
+    <string name="diag_udp">Voice link (UDP) reaches the server</string>
+    <string name="diag_udp_hint">OFF means voice cannot travel yet: the host must forward the UDP port. The server answers a test packet every 5 seconds, so this turns ON a few seconds after connecting.</string>
 </resources>

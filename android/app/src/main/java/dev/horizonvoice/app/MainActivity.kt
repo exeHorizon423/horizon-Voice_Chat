@@ -19,9 +19,25 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 class MainActivity : AppCompatActivity() {
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleTabIntent(intent)
+    }
+
+    private fun handleTabIntent(intent: android.content.Intent?) {
+        val t = intent?.getIntExtra(EXTRA_TAB, -1) ?: -1
+        if (t >= 0) VoiceHub.openTab.value = t
+    }
+
+    companion object {
+        const val EXTRA_TAB = "tab"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        handleTabIntent(intent)
         setContent {
             HorizonTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -54,6 +70,7 @@ fun AppRoot() {
         }
         Stage.LANGUAGE -> LanguageScreen { tag ->
             prefs.languageChosen = true
+            prefs.languageTag = tag
             // Move on first: changing the locale recreates the activity and restores this stage.
             stage = nextStage(prefs)
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))

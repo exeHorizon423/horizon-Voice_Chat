@@ -33,6 +33,11 @@ class Prefs(context: Context) {
         get() = p.getString("user", "") ?: ""
         set(v) = p.edit().putString("user", v).apply()
 
+    /** BCP-47 tag of the language picked on the first screen, for text shown outside the activity. */
+    var languageTag: String
+        get() = p.getString("language_tag", "") ?: ""
+        set(v) = p.edit().putString("language_tag", v).apply()
+
     /** Where the floating microphone icon was left (screen pixels); -1 = not moved yet. */
     var overlayX: Int
         get() = p.getInt("overlay_x", -1)

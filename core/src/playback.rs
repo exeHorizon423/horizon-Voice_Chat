@@ -207,6 +207,68 @@ impl Playback {
     }
 }
 
+const MAX_SPEAKERS: usize = 16;
+const SPEAKER_IDLE_MS: u64 = 15_000;
+
+/// Everyone who can be heard at once. A 1:1 call has one speaker; a group room has up to 16, each
+/// with their own jitter buffer and Opus decoder (an Opus decoder cannot be shared between voices).
+pub struct Mixer {
+    speakers: std::collections::HashMap<u8, (Playback, u64)>, // speaker -> (stream, last packet ms)
+    scratch: Vec<i16>,
+}
+
+impl Mixer {
+    pub fn new() -> Result<Self, String> {
+        Ok(Mixer { speakers: std::collections::HashMap::new(), scratch: vec![0; FRAME] })
+    }
+
+    pub fn speakers(&self) -> usize {
+        self.speakers.len()
+    }
+
+    pub fn push(&mut self, speaker: u8, timestamp: u32, opus: &[u8], now_ms: u64) {
+        if !self.speakers.contains_key(&speaker) {
+            if self.speakers.len() >= MAX_SPEAKERS {
+                return;
+            }
+            match Playback::new() {
+                Ok(p) => {
+                    self.speakers.insert(speaker, (p, now_ms));
+                }
+                Err(_) => return,
+            }
+        }
+        if let Some((p, last)) = self.speakers.get_mut(&speaker) {
+            *last = now_ms;
+            p.push(timestamp, opus, now_ms);
+        }
+    }
+
+    /// Fill `out` (960 samples) with the sum of everyone who is talking. True while anyone is audible.
+    pub fn pull(&mut self, out: &mut [i16], now_ms: u64) -> bool {
+        if out.len() != FRAME {
+            out.fill(0);
+            return false;
+        }
+        let mut any = false;
+        let mut acc = [0i32; FRAME];
+        for (p, _) in self.speakers.values_mut() {
+            if p.pull(&mut self.scratch) {
+                any = true;
+                for (a, s) in acc.iter_mut().zip(self.scratch.iter()) {
+                    *a += *s as i32;
+                }
+            }
+        }
+        self.speakers
+            .retain(|_, (p, last)| p.is_playing() || now_ms.saturating_sub(*last) < SPEAKER_IDLE_MS);
+        for (o, a) in out.iter_mut().zip(acc.iter()) {
+            *o = (*a).clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+        }
+        any
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -368,5 +430,66 @@ mod tests {
             }
         }
         assert!(played >= 4, "played {played}");
+    }
+
+    #[test]
+    fn two_speakers_are_mixed_and_one_is_enough_to_be_heard() {
+        let enc = encode_tone(12);
+        let mut m = Mixer::new().unwrap();
+        let mut out = vec![0i16; FRAME];
+        assert!(!m.pull(&mut out, 0));
+        for (i, f) in enc.iter().enumerate().take(6) {
+            m.push(1, (i * FRAME) as u32, f, i as u64 * 20);
+            m.push(2, (i * FRAME) as u32, f, i as u64 * 20);
+        }
+        assert_eq!(m.speakers(), 2);
+        let mut both = 0f32;
+        for _ in 0..4 {
+            assert!(m.pull(&mut out, 100));
+            both = both.max(energy(&out));
+        }
+        let mut solo = Mixer::new().unwrap();
+        for (i, f) in enc.iter().enumerate().take(6) {
+            solo.push(1, (i * FRAME) as u32, f, i as u64 * 20);
+        }
+        let mut one = 0f32;
+        for _ in 0..4 {
+            assert!(solo.pull(&mut out, 100));
+            one = one.max(energy(&out));
+        }
+        assert!(both > one * 1.5, "two voices {both} vs one {one}");
+    }
+
+    #[test]
+    fn silent_speakers_are_dropped_and_the_count_is_capped() {
+        let enc = encode_tone(3);
+        let mut m = Mixer::new().unwrap();
+        for sp in 0..40u8 {
+            m.push(sp, 0, &enc[0], 0);
+        }
+        assert_eq!(m.speakers(), MAX_SPEAKERS);
+        let mut out = vec![0i16; FRAME];
+        m.pull(&mut out, SPEAKER_IDLE_MS + 1);
+        assert_eq!(m.speakers(), 0);
+    }
+
+    #[test]
+    fn mixing_never_overflows() {
+        let mut m = Mixer::new().unwrap();
+        // loud tone from many speakers
+        let mut e = Encoder::new(SampleRate::Hz48000, Channels::Mono, Application::Voip).unwrap();
+        let pcm: Vec<i16> = (0..FRAME).map(|i| ((i as f32 * 0.06).sin() * 30000.0) as i16).collect();
+        let mut buf = [0u8; 400];
+        let n = e.encode(&pcm, &mut buf).unwrap();
+        for sp in 0..8u8 {
+            for f in 0..4u32 {
+                m.push(sp, f * FRAME as u32, &buf[..n], 0);
+            }
+        }
+        let mut out = vec![0i16; FRAME];
+        for _ in 0..3 {
+            m.pull(&mut out, 10);
+        }
+        assert!(out.iter().any(|&s| s != 0));
     }
 }

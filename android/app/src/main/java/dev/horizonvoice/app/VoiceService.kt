@@ -88,7 +88,10 @@ class VoiceService : Service() {
             )
             ACTION_STOP -> { stopSelf() }
             ACTION_MUTE -> { VoiceHub.setMuted(!VoiceHub.muted.value); refreshNotification() }
-            ACTION_HANGUP -> VoiceHub.state.value.call?.let { VoiceHub.client?.callEnd(it.peer) }
+            ACTION_HANGUP -> {
+                val st = VoiceHub.state.value
+                if (st.room != null) VoiceHub.client?.groupCallLeave() else st.call?.let { VoiceHub.client?.callEnd(it.peer) }
+            }
             else -> {
                 // The system restarted us after killing the process: reconnect with the saved server.
                 val p = Prefs(this)
@@ -148,7 +151,7 @@ class VoiceService : Service() {
 
     private suspend fun watchCalls() {
         VoiceHub.state.collect { st ->
-            val active = st.call?.state == "active"
+            val active = st.call?.state == "active" || st.room != null
             if (active != inCall) {
                 inCall = active
                 NativeCore.nativeSetInCall(VoiceHub.core, active)
@@ -167,7 +170,7 @@ class VoiceService : Service() {
             if (h == 0L) continue
             try {
                 val j = JSONObject(NativeCore.nativeStats(h))
-                VoiceHub.stats.value = VoiceStats(j.optDouble("loss", 0.0), j.optBoolean("speaking"), j.optBoolean("peer_speaking"))
+                VoiceHub.stats.value = VoiceStats(j.optDouble("loss", 0.0), j.optBoolean("speaking"), j.optBoolean("peer_speaking"), j.optBoolean("udp_ok"))
             } catch (_: Exception) {
             }
             if (inCall && ++tick % 2 == 0) VoiceHub.callSeconds.value = VoiceHub.callSeconds.value + 1
@@ -310,10 +313,17 @@ class VoiceService : Service() {
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val call = VoiceHub.state.value.call
+        val room = VoiceHub.state.value.room
         val b = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_voice)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(if (call != null && call.state == "active") getString(R.string.notif_in_call, call.peer) else getString(R.string.notif_running))
+            .setContentText(
+                when {
+                    room != null -> getString(R.string.notif_in_group, room.name)
+                    call != null && call.state == "active" -> getString(R.string.notif_in_call, call.peer)
+                    else -> getString(R.string.notif_running)
+                },
+            )
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -321,7 +331,7 @@ class VoiceService : Service() {
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .addAction(0, getString(if (VoiceHub.muted.value) R.string.call_unmute else R.string.call_mute), pi(ACTION_MUTE, 1))
-        if (call != null) b.addAction(0, getString(R.string.call_hangup), pi(ACTION_HANGUP, 2))
+        if (call != null || room != null) b.addAction(0, getString(R.string.call_hangup), pi(ACTION_HANGUP, 2))
         return b.build()
     }
 

@@ -75,6 +75,8 @@ public final class TestMain {
         run("timeouts (hello, idle)", TestMain::testTimeouts);
         run("udp relay round trip", TestMain::testUdp);
         run("udp not relayed without call", TestMain::testUdpNoCall);
+        run("groups: create, edit, persist", TestMain::testGroups);
+        run("groups: voice room relay", TestMain::testGroupRoom);
         System.out.println();
         System.out.println(checks + " checks, " + failures + " failures");
         System.exit(failures == 0 ? 0 : 1);
@@ -646,6 +648,166 @@ public final class TestMain {
         }
     }
 
+
+    static Map<String, Object> groupOf(Map<String, Object> state, String name) {
+        for (Object o : list(state, "groups")) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> g = (Map<String, Object>) o;
+            if (name.equals(g.get("name"))) {
+                return g;
+            }
+        }
+        return null;
+    }
+
+    static List<String> names(Map<String, Object> group, String field, boolean onlyOnline) {
+        List<String> out = new ArrayList<>();
+        for (Object o : list(group, field)) {
+            if (o instanceof Map<?, ?> m) {
+                if (!onlyOnline || Boolean.TRUE.equals(m.get("online"))) {
+                    out.add((String) m.get("name"));
+                }
+            } else {
+                out.add((String) o);
+            }
+        }
+        return out;
+    }
+
+    static void testGroups() throws Exception {
+        Path dir = Files.createTempDirectory("hvgroups");
+        VoiceConfig cfg = VoiceConfig.of("T", 0, 0).withFriendsFile(dir.resolve("friends.txt"));
+        VoiceServer s = server(cfg);
+        String id;
+        try (Client a = Client.login(s, "Alice", "p"); Client b = Client.login(s, "Bob", "p")) {
+            check(list(a.expect("group_state"), "groups").isEmpty(), "no groups at first");
+            a.send("{\"t\":\"group_create\",\"name\":\"\",\"members\":[\"Bob\"]}");
+            check(Boolean.FALSE.equals(a.expect("group_result").get("ok")), "group needs a name");
+            a.send("{\"t\":\"group_create\",\"name\":\"Squad\",\"members\":[\"bob\",\"Nobody\",\"Carol\"]}");
+            Map<String, Object> r = a.expect("group_result");
+            check(Boolean.TRUE.equals(r.get("ok")) && String.valueOf(r.get("msg")).contains("1 name"), "created, unknown name skipped: " + r);
+            id = (String) r.get("id");
+            Map<String, Object> g = groupOf(a.expectWhere("group_state", m -> groupOf(m, "Squad") != null), "Squad");
+            check(names(g, "members", false).equals(List.of("Alice", "Bob", "Carol")), "members: " + names(g, "members", false));
+            check(names(g, "members", true).equals(List.of("Alice", "Bob")), "online flags");
+            check("Alice".equals(g.get("owner")), "creator owns it");
+            check(groupOf(b.expectWhere("group_state", m -> groupOf(m, "Squad") != null), "Squad") != null, "Bob sees the group without any friendship");
+
+            // Carol was added offline; adding Dave later works for any member
+            b.send("{\"t\":\"group_add\",\"id\":\"" + id + "\",\"name\":\"dave\"}");
+            check(Boolean.TRUE.equals(b.expect("group_result").get("ok")), "any member can add");
+            b.send("{\"t\":\"group_add\",\"id\":\"" + id + "\",\"name\":\"Zed\"}");
+            check(Boolean.FALSE.equals(b.expect("group_result").get("ok")), "unknown player cannot be added");
+            b.send("{\"t\":\"group_remove\",\"id\":\"" + id + "\",\"name\":\"Dave\"}");
+            check(Boolean.FALSE.equals(b.expect("group_result").get("ok")), "only the owner removes people");
+            a.send("{\"t\":\"group_remove\",\"id\":\"" + id + "\",\"name\":\"Dave\"}");
+            check(Boolean.TRUE.equals(a.expect("group_result").get("ok")), "owner removes Dave");
+            b.send("{\"t\":\"group_delete\",\"id\":\"" + id + "\"}");
+            check(Boolean.FALSE.equals(b.expect("group_result").get("ok")), "only the owner deletes");
+            b.send("{\"t\":\"group_leave\",\"id\":\"nope\"}");
+            check(Boolean.FALSE.equals(b.expect("group_result").get("ok")), "unknown group id");
+        }
+        s.stop();
+
+        // saved to disk and loaded again
+        VoiceServer s2 = server(cfg);
+        try (Client b = Client.login(s2, "Bob", "p"); Client a = Client.login(s2, "Alice", "p")) {
+            Map<String, Object> g = groupOf(b.expectWhere("group_state", m -> groupOf(m, "Squad") != null), "Squad");
+            check(g != null && id.equals(g.get("id")), "group survives a restart");
+            check(names(g, "members", false).equals(List.of("Alice", "Bob", "Carol")), "members survive: " + names(g, "members", false));
+            // Alice (owner) leaves: ownership moves on
+            a.send("{\"t\":\"group_leave\",\"id\":\"" + id + "\"}");
+            check(Boolean.TRUE.equals(a.expect("group_result").get("ok")), "owner can leave");
+            g = groupOf(b.expectWhere("group_state", m -> groupOf(m, "Squad") != null && !names(groupOf(m, "Squad"), "members", false).contains("Alice")), "Squad");
+            check("Bob".equals(g.get("owner")), "ownership handed to the next member: " + g.get("owner"));
+            b.send("{\"t\":\"group_delete\",\"id\":\"" + id + "\"}");
+            check(Boolean.TRUE.equals(b.expect("group_result").get("ok")), "new owner deletes the group");
+            b.expectWhere("group_state", m -> list(m, "groups").isEmpty());
+        } finally {
+            s2.stop();
+        }
+        VoiceServer s3 = server(cfg);
+        try (Client b = Client.login(s3, "Bob", "p")) {
+            check(list(b.expect("group_state"), "groups").isEmpty(), "deleted group stays deleted");
+        } finally {
+            s3.stop();
+        }
+    }
+
+    static void testGroupRoom() throws Exception {
+        VoiceServer s = server();
+        try (Client a = Client.login(s, "Alice", "p"); Client b = Client.login(s, "Bob", "p");
+                Client c = Client.login(s, "Carol", "p"); Client d = Client.login(s, "Dave", "p")) {
+            a.send("{\"t\":\"group_create\",\"name\":\"Room\",\"members\":[\"Bob\",\"Carol\"]}");
+            String id = (String) a.expect("group_result").get("id");
+            while (d.read(150) != null) {
+                // drop the login-time messages so the "outsiders are not told" check is meaningful
+            }
+            for (Client x : new Client[] {a, b, c, d}) {
+                x.udpSend(x.nextCounter(), 1, new byte[0]);
+            }
+            Thread.sleep(200);
+            for (Client x : new Client[] {a, b, c, d}) {
+                x.drain(100);
+            }
+            byte[] frame = "opus".getBytes(StandardCharsets.UTF_8);
+            byte[] payload = ByteBuffer.allocate(4 + frame.length).putInt(960).put(frame).array();
+
+            // not joined yet: nothing is relayed
+            a.udpSend(a.nextCounter(), 0, payload);
+            check(b.drain(300) == 0, "no relay before anyone joined");
+
+            a.send("{\"t\":\"group_join\",\"id\":\"" + id + "\"}");
+            check(names(a.expect("room_state"), "members", false).equals(List.of("Alice")), "Alice is alone in the room");
+            Map<String, Object> ring = b.expect("group_ring");
+            check(id.equals(ring.get("id")) && "Alice".equals(ring.get("from")), "members are told a call started");
+            check(d.read(300) == null, "outsiders are not told");
+            b.expectWhere("group_state", m -> names(groupOf(m, "Room"), "live", false).equals(List.of("Alice")));
+
+            b.send("{\"t\":\"group_join\",\"id\":\"" + id + "\"}");
+            check(names(b.expectWhere("room_state", m -> true), "members", false).size() == 2, "Bob joins");
+            c.send("{\"t\":\"group_join\",\"id\":\"" + id + "\"}");
+            c.expectWhere("room_state", m -> list(m, "members").size() == 3);
+            a.expectWhere("room_state", m -> list(m, "members").size() == 3);
+
+            // everyone hears everyone else, tagged with the speaker's slot (kind 2)
+            a.udpSend(a.nextCounter(), 0, payload);
+            byte[] gb = b.udpRecv(1500);
+            byte[] gc = c.udpRecv(1500);
+            check(gb != null && gb[0] == 2 && gb.length == 2 + payload.length, "Bob gets a kind-2 packet");
+            check(gc != null && gc[0] == 2 && gb != null && gc[1] == gb[1], "Carol gets the same speaker slot as Bob heard");
+            check(Arrays.equals(Arrays.copyOfRange(gb, 2, gb.length), payload), "payload unchanged");
+            check(a.drain(200) == 0, "speaker does not hear themself");
+            check(d.drain(200) == 0, "outsider hears nothing");
+            b.udpSend(b.nextCounter(), 0, payload);
+            byte[] ba = a.udpRecv(1500);
+            byte[] bc = c.udpRecv(1500);
+            check(ba != null && bc != null && ba[1] == bc[1] && ba[1] != gb[1], "Bob has a different slot than Alice");
+
+            // busy rules
+            d.send("{\"t\":\"group_join\",\"id\":\"" + id + "\"}");
+            check(Boolean.FALSE.equals(d.expect("group_result").get("ok")), "outsider cannot join");
+            a.send("{\"t\":\"call_start\",\"name\":\"Bob\"}");
+            check("busy".equals(a.expect("error").get("code")), "cannot start a 1:1 call from a room");
+
+            // leaving updates everyone; the room ends when the last person leaves
+            c.send("{\"t\":\"group_call_leave\"}");
+            c.expect("room_left");
+            a.expectWhere("room_state", m -> list(m, "members").size() == 2);
+            b.udpSend(b.nextCounter(), 0, payload);
+            check(c.drain(300) == 0 && a.udpRecv(1500) != null, "leaver stops hearing, others still do");
+            b.close();
+            a.expectWhere("room_state", m -> list(m, "members").size() == 1);
+            a.send("{\"t\":\"group_call_leave\"}");
+            a.expect("room_left");
+            a.expectWhere("group_state", m -> names(groupOf(m, "Room"), "live", false).isEmpty());
+            a.udpSend(a.nextCounter(), 0, payload);
+            check(c.drain(300) == 0, "no relay once the room is empty");
+        } finally {
+            s.stop();
+        }
+    }
+
     static void testRingTimeout() throws Exception {
         VoiceServer s = server(VoiceConfig.of("T", 0, 0).withTimeouts(300, 60_000, 10_000));
         try (Client a = Client.login(s, "Alice", "p"); Client b = Client.login(s, "Bob", "p")) {
@@ -696,7 +858,11 @@ public final class TestMain {
             a.udpSend(a.nextCounter(), 1, new byte[0]);
             b.udpSend(b.nextCounter(), 1, new byte[0]);
             Thread.sleep(150);
-            check(a.udpRecv(200) == null && b.udpRecv(200) == null, "keep-alive is not relayed or answered");
+            byte[] ka = a.udpRecv(500);
+            byte[] kb = b.udpRecv(500);
+            check(ka != null && ka.length == 1 && ka[0] == 1 && kb != null && kb.length == 1 && kb[0] == 1,
+                    "keep-alive is answered with a keep-alive");
+            check(a.drain(200) == 0 && b.drain(200) == 0, "keep-alive is answered once and never relayed");
 
             // round trip: Alice -> server -> Bob
             a.udpSend(a.nextCounter(), 0, payload);
@@ -704,14 +870,14 @@ public final class TestMain {
             byte[] want = new byte[1 + payload.length];
             System.arraycopy(payload, 0, want, 1, payload.length);
             check(got != null && Arrays.equals(got, want), "Bob decrypts exactly what Alice sent");
-            check(b.lastRecvCounter == 1, "server counter starts at 1: " + b.lastRecvCounter);
+            check(b.lastRecvCounter == 2, "server counter continues after the keep-alive reply: " + b.lastRecvCounter);
             // and back: Bob -> Alice
             b.udpSend(b.nextCounter(), 0, payload);
             got = a.udpRecv(1500);
             check(got != null && Arrays.equals(got, want), "Alice decrypts what Bob sent");
             a.udpSend(a.nextCounter(), 0, payload);
             b.udpRecv(1500);
-            check(b.lastRecvCounter == 2, "server counter increases per receiver");
+            check(b.lastRecvCounter == 3, "server counter increases per receiver: " + b.lastRecvCounter);
 
             // replay: the identical datagram twice is delivered once
             byte[] dup = a.packet(a.nextCounter(), 0, payload);
@@ -784,6 +950,8 @@ public final class TestMain {
             b.udp = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"));
             b.udpSend(b.nextCounter(), 1, new byte[0]);
             Thread.sleep(150);
+            check(b.udpRecv(500) != null, "keep-alive reply goes to the new address");
+            b.drain(100);
             a.udpSend(a.nextCounter(), 0, payload);
             check(b.udpRecv(1500) != null, "relay follows the phone's new UDP address");
         } finally {
@@ -805,6 +973,8 @@ public final class TestMain {
             a.udpSend(a.nextCounter(), 1, new byte[0]);
             b.udpSend(b.nextCounter(), 1, new byte[0]);
             Thread.sleep(150);
+            a.drain(100);
+            b.drain(100);
             a.udpSend(a.nextCounter(), 0, payload);
             check(b.drain(300) == 0, "no relay without a call");
             a.send("{\"t\":\"call_start\",\"name\":\"Bob\"}");

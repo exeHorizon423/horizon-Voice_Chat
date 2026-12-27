@@ -12,8 +12,8 @@ android {
         applicationId = "dev.horizonvoice.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
         // The Rust core (libhorizon_voice_jni.so) is built for these ABIs by CI into src/main/jniLibs.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

@@ -94,3 +94,30 @@ Playback: adaptive jitter buffer (40 to 200 ms), Opus PLC for lost frames, FEC r
 - `VoiceService`: foreground service, type `microphone`, owns the Rust core, the wake lock and the Wi-Fi lock.
 - UI (Activities) talks to the service over a bound binder. Closing the UI or opening the game does not stop the service.
 - The service starts only after the user taps Connect (Android 14 rule: a microphone foreground service cannot be started from the background).
+
+
+## Version 0.2 additions (backward compatible: proto stays 1)
+
+### UDP
+- **Keep-alive echo.** The server answers every phone keep-alive (kind 1) with a kind 1 packet. A phone that
+  has received any server packet in the last 12 s knows UDP works in both directions (`udp_ok` in the app).
+- **Kind 2, server to phone only (group rooms).** Plaintext = `2`, one slot byte (which speaker), `u32` timestamp
+  @48 kHz, Opus. The slot identifies the speaker inside the room so each phone keeps one jitter buffer and
+  decoder per speaker and mixes them. 1:1 calls still use kind 0 (a single speaker).
+
+### Control: groups
+A group is a saved set of players (max 20 members, 20 groups per player). Any whitelisted player can be added;
+friendship is not required. Groups are saved in `groups.txt` next to `friends.txt`.
+
+Phone to server: `group_create{name,members[]}`, `group_add{id,name}` (any member), `group_remove{id,name}` and
+`group_delete{id}` (owner only), `group_leave{id}`, `group_join{id}` (enter the live voice room),
+`group_call_leave`.
+
+Server to phone:
+- `group_state{groups:[{id,name,owner,members:[{name,online}],live:[names in the room]}]}` after login and on any change.
+- `group_result{id,ok,msg}` answer to a group request.
+- `group_ring{id,name,from}` to online members who are not in a call when the first person joins an empty room.
+- `room_state{id,name,members[]}` to everyone in the room whenever someone joins or leaves; `room_left{id}` to the leaver.
+
+A phone is in at most one of: a 1:1 call, or a group room (`busy` otherwise). Joining a room needs no ringing:
+everyone in the room hears everyone else.

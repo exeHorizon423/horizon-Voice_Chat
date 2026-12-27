@@ -509,4 +509,47 @@ mod tests {
         }
         assert!(total >= 8, "got {total} frames");
     }
+
+    /// Real-speech check, run by hand: `HV_SPEECH_RAW=/path/48k_mono_s16le.raw cargo test --release
+    /// real_speech -- --ignored --nocapture`. Prints how much of the talking gets through and how
+    /// much of the silence leaks. The sample is not part of the repository.
+    #[test]
+    #[ignore]
+    fn real_speech_gets_through_and_silence_does_not_leak() {
+        let Ok(path) = std::env::var("HV_SPEECH_RAW") else { return };
+        let bytes = std::fs::read(path).unwrap();
+        let pcm: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        let frames = pcm.len() / FRAME;
+        let rms = |f: &[i16]| (f.iter().map(|&s| (s as f32).powi(2)).sum::<f32>() / f.len() as f32).sqrt();
+        for (label, noise_rms) in [("clean", 0.0f32), ("hiss 40 dB below", 30.0), ("hiss 25 dB below", 150.0), ("loud room 600", 600.0)] {
+            let mut cap = Capture::new().unwrap();
+            let mut seed = 12345u32;
+            let (mut speech, mut speech_sent, mut quiet, mut quiet_sent) = (0, 0, 0, 0);
+            for n in 0..frames {
+                let src = &pcm[n * FRAME..(n + 1) * FRAME];
+                let r = rms(src);
+                let noisy: Vec<i16> = src
+                    .iter()
+                    .map(|&s| {
+                        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                        let u = ((seed >> 16) as f32 / 32768.0) - 1.0;
+                        (s as f32 + u * noise_rms * 1.7).clamp(-32768.0, 32767.0) as i16
+                    })
+                    .collect();
+                let sent = cap.process(&noisy).len();
+                if r > 800.0 {
+                    speech += 1;
+                    speech_sent += sent.min(1);
+                } else if r < 120.0 {
+                    quiet += 1;
+                    quiet_sent += sent.min(1);
+                }
+            }
+            println!(
+                "{label:>18}: speech frames sent {speech_sent}/{speech} ({:.0}%), quiet frames leaked {quiet_sent}/{quiet} ({:.1}%)",
+                100.0 * speech_sent as f32 / speech.max(1) as f32,
+                100.0 * quiet_sent as f32 / quiet.max(1) as f32
+            );
+        }
+    }
 }

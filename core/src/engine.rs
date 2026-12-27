@@ -11,7 +11,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::capture::{Capture, FRAME};
-use crate::playback::Playback;
+use crate::playback::Mixer;
 use crate::wire::{self, Cipher, Plain, ReplayWindow};
 
 const KEEPALIVE_EVERY: Duration = Duration::from_secs(5);
@@ -40,7 +40,9 @@ struct Shared {
     loss_milli: AtomicU64,
     link: RwLock<Option<Link>>,
     capture: Mutex<Capture>,
-    playback: Mutex<Playback>,
+    playback: Mutex<Mixer>,
+    /// Milliseconds (+1) since start when the server last sent us anything; 0 = never.
+    last_server_ms: AtomicU64,
     epoch: Instant,
 }
 
@@ -52,6 +54,13 @@ pub struct Engine {
 impl Shared {
     fn now_ms(&self) -> u64 {
         self.epoch.elapsed().as_millis() as u64
+    }
+
+    /// True when the server has answered over UDP in the last 12 seconds: proof that packets get
+    /// through in both directions (keep-alives go out every 5 s and the server echoes them).
+    fn udp_ok(&self) -> bool {
+        let last = self.last_server_ms.load(Ordering::Relaxed);
+        last != 0 && self.now_ms().saturating_sub(last - 1) < 12_000
     }
 
     fn send(&self, plaintext: &[u8]) {
@@ -92,7 +101,8 @@ impl Engine {
                 loss_milli: AtomicU64::new(0),
                 link: RwLock::new(None),
                 capture: Mutex::new(Capture::new()?),
-                playback: Mutex::new(Playback::new()?),
+                playback: Mutex::new(Mixer::new()?),
+                last_server_ms: AtomicU64::new(0),
                 epoch: Instant::now(),
             }),
             thread: Mutex::new(None),
@@ -116,7 +126,8 @@ impl Engine {
         let socket = Arc::new(socket);
         let cipher = Arc::new(Cipher::new(key, session));
 
-        *lock(&self.shared.playback) = Playback::new()?;
+        *lock(&self.shared.playback) = Mixer::new()?;
+        self.shared.last_server_ms.store(0, Ordering::Relaxed);
         self.shared.counter.store(0, Ordering::Relaxed);
         self.shared.loss_milli.store(0, Ordering::Relaxed);
         match self.shared.link.write() {
@@ -201,7 +212,8 @@ impl Engine {
             out.fill(0);
             return false;
         }
-        let playing = lock(&s.playback).pull(out);
+        let now = s.now_ms();
+        let playing = lock(&s.playback).pull(out, now);
         s.peer_speaking.store(playing, Ordering::Relaxed);
         playing
     }
@@ -209,10 +221,11 @@ impl Engine {
     pub fn stats_json(&self) -> String {
         let s = &self.shared;
         format!(
-            "{{\"loss\":{:.3},\"rtt_ms\":0,\"speaking\":{},\"peer_speaking\":{}}}",
+            "{{\"loss\":{:.3},\"rtt_ms\":0,\"speaking\":{},\"peer_speaking\":{},\"udp_ok\":{}}}",
             s.loss_milli.load(Ordering::Relaxed) as f64 / 1000.0,
             s.speaking.load(Ordering::Relaxed),
-            s.peer_speaking.load(Ordering::Relaxed)
+            s.peer_speaking.load(Ordering::Relaxed),
+            s.udp_ok()
         )
     }
 }
@@ -241,11 +254,12 @@ fn recv_loop(shared: Arc<Shared>, socket: Arc<UdpSocket>, cipher: Arc<Cipher>) {
                 if !replay.accept(counter) {
                     continue;
                 }
+                shared.last_server_ms.store(shared.now_ms() + 1, Ordering::Relaxed);
                 track_loss(&shared, &mut loss, counter);
-                if let Some(Plain::Voice { timestamp, opus }) = wire::parse_plaintext(&pt) {
+                if let Some(Plain::Voice { speaker, timestamp, opus }) = wire::parse_plaintext(&pt) {
                     if shared.in_call.load(Ordering::Relaxed) {
                         let now = shared.now_ms();
-                        lock(&shared.playback).push(timestamp, opus, now);
+                        lock(&shared.playback).push(speaker, timestamp, opus, now);
                     }
                 }
             }
@@ -328,6 +342,14 @@ mod tests {
                         continue;
                     };
                     addr[who] = Some(from);
+                    if pt.first() == Some(&wire::KIND_KEEPALIVE) {
+                        // like the real server: answer keep-alives so the phone can prove UDP works
+                        let c = if who == 0 { &ca } else { &cb };
+                        let pkt = c.seal(ctr[who], wire::DIR_SERVER_TO_CLIENT, &wire::keepalive_plaintext()).unwrap();
+                        ctr[who] += 1;
+                        let _ = sock.send_to(&pkt, from);
+                        continue;
+                    }
                     if pt.first() != Some(&wire::KIND_VOICE) {
                         continue;
                     }
@@ -402,6 +424,22 @@ mod tests {
         assert!(played >= 25, "played {played}");
         assert!(peak > 500.0, "peak {peak}");
         assert!(b.stats_json().contains("\"loss\""));
+    }
+
+    #[test]
+    fn udp_link_is_proven_by_the_servers_keepalive_answer() {
+        let (a, _b, _relay) = pair();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(a.stats_json().contains("\"udp_ok\":true"), "{}", a.stats_json());
+        // an engine that never reached a server must not claim it did
+        let lonely = Engine::new().unwrap();
+        assert!(lonely.stats_json().contains("\"udp_ok\":false"));
+        // and one pointed at a port where nobody answers stays false
+        let dead = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let e = Engine::new().unwrap();
+        e.start("127.0.0.1", dead.local_addr().unwrap().port(), 1, &[3u8; 32]).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(e.stats_json().contains("\"udp_ok\":false"));
     }
 
     #[test]

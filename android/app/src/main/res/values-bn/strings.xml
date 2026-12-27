@@ -94,4 +94,34 @@
     <string name="diag_hint">যুক্ত হন চাপার পর স্ট্যাটাস বারে Horizon Voice-এর নোটিফিকেশন থেকে যায়। গেম খুললেও অ্যাপ বন্ধ হয়ে গেলে ব্যাটারি Unrestricted করুন আর অ্যাপটা রিসেন্ট অ্যাপসে লক করুন।</string>
     <string name="err_service">Android ব্যাকগ্রাউন্ড সার্ভিস চালু করতে দেয়নি। নিচের ত্রুটি দেখুন।</string>
     <string name="notif_running">ব্যাকগ্রাউন্ডে চলছে। ওয়েক লক চালু।</string>
+    <string name="tab_groups">গ্রুপ</string>
+    <string name="groups_title">গ্রুপ</string>
+    <string name="groups_new">নতুন গ্রুপ</string>
+    <string name="groups_name_hint">গ্রুপের নাম</string>
+    <string name="groups_pick">কাকে যোগ করবেন বাছুন</string>
+    <string name="groups_create">তৈরি করুন</string>
+    <string name="groups_none">এখনো কোনো গ্রুপ নেই। একটা বানান আর বন্ধুদের যোগ করুন। গ্রুপের সবাই একসাথে কথা বলে, ফোন কলের মতো।</string>
+    <string name="groups_owner" formatted="true">মালিক: %1$s</string>
+    <string name="groups_in_call" formatted="true">কলে আছে: %1$s</string>
+    <string name="groups_join">কলে যোগ দিন</string>
+    <string name="groups_start">কল শুরু করুন</string>
+    <string name="groups_add_member">কাউকে যোগ করুন</string>
+    <string name="groups_add_hint">প্লেয়ারের ইউজারনেম</string>
+    <string name="groups_leave">গ্রুপ ছাড়ুন</string>
+    <string name="groups_delete">গ্রুপ মুছুন</string>
+    <string name="groups_ok">হয়ে গেছে</string>
+    <string name="groups_started" formatted="true">%1$s %2$s গ্রুপে কল শুরু করেছে</string>
+    <string name="groups_dismiss">এখন না</string>
+    <string name="room_members">এই কলে আছে</string>
+    <string name="room_you">আপনি</string>
+    <string name="room_leave">কল ছাড়ুন</string>
+    <string name="notif_in_group" formatted="true">গ্রুপ কল: %1$s</string>
+    <string name="overlay_idle">কলে নেই</string>
+    <string name="overlay_with">কথা বলছেন</string>
+    <string name="overlay_group" formatted="true">গ্রুপ: %1$s</string>
+    <string name="overlay_open">অ্যাপ খুলুন</string>
+    <string name="overlay_groups">গ্রুপ</string>
+    <string name="overlay_alone">এখনো আর কেউ নেই</string>
+    <string name="diag_udp">ভয়েস লিংক (UDP) সার্ভারে পৌঁছাচ্ছে</string>
+    <string name="diag_udp_hint">OFF মানে ভয়েস এখনো যেতে পারছে না: হোস্টকে UDP পোর্ট খুলতে হবে। সার্ভার প্রতি ৫ সেকেন্ডে টেস্ট প্যাকেটের উত্তর দেয়, তাই কানেক্ট হওয়ার কয়েক সেকেন্ড পরে এটা ON হওয়ার কথা।</string>
 </resources>

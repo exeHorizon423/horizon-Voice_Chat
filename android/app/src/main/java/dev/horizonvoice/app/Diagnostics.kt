@@ -79,6 +79,8 @@ fun DiagnosticsCard() {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
     val overlayAllowed = remember(tick) { Settings.canDrawOverlays(ctx) }
+    val stats by VoiceHub.stats.collectAsState()
+    val link = VoiceHub.state.collectAsState().value.link
 
     Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -87,6 +89,12 @@ fun DiagnosticsCard() {
             DiagRow(label = R.string.diag_wakelock, ok = diag.wakeLock)
             DiagRow(label = R.string.diag_wifilock, ok = diag.wifiLock)
             DiagRow(label = R.string.diag_engine, ok = NativeCore.loaded)
+            if (link == Link.CONNECTED) {
+                DiagRow(label = R.string.diag_udp, ok = stats.udpOk)
+                if (!stats.udpOk) {
+                    Text(stringResource(R.string.diag_udp_hint), color = Muted, fontSize = 13.sp)
+                }
+            }
             DiagRow(
                 label = R.string.diag_battery, ok = battery,
                 fix = { requestBatteryExemption(ctx) },

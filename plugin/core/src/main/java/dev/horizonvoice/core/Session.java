@@ -17,6 +17,10 @@ final class Session {
     volatile InetSocketAddress udpAddr;
     final AtomicLong sendCounter = new AtomicLong(0);
     volatile Call call;
+    /** The live group voice room this phone is in, or null. Changed only under the server lock. */
+    volatile Room room;
+    /** This phone's number inside its room (0..63); other phones tell speakers apart by it. */
+    volatile int slot;
 
     // replay window (64 packets)
     private long highest = -1;
@@ -87,6 +91,33 @@ final class Session {
             return null;
         }
         return c.a == this ? c.b : c.a;
+    }
+
+    /** A live voice room of a group: everyone in it hears everyone else. */
+    static final class Room {
+        final String groupId;
+        final java.util.List<Session> members = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        Room(String groupId) {
+            this.groupId = groupId;
+        }
+
+        /** Smallest slot number nobody in the room uses. Caller holds the server lock. */
+        int freeSlot() {
+            for (int i = 0; i < 64; i++) {
+                boolean used = false;
+                for (Session m : members) {
+                    if (m.slot == i) {
+                        used = true;
+                        break;
+                    }
+                }
+                if (!used) {
+                    return i;
+                }
+            }
+            return -1;
+        }
     }
 
     /** A 1:1 call between two sessions. Fields are changed only under the server lock. */

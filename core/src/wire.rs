@@ -15,6 +15,10 @@ pub const DIR_SERVER_TO_CLIENT: u32 = 1;
 
 pub const KIND_VOICE: u8 = 0;
 pub const KIND_KEEPALIVE: u8 = 1;
+/// Server to phone, group rooms only: one slot byte (which speaker), then timestamp and Opus.
+pub const KIND_VOICE_FROM: u8 = 2;
+/// Speaker number used for the other side of a 1:1 call.
+pub const SPEAKER_PEER: u8 = 255;
 
 pub struct Cipher {
     aead: ChaCha20Poly1305,
@@ -109,15 +113,21 @@ pub fn keepalive_plaintext() -> Vec<u8> {
 }
 
 pub enum Plain<'a> {
-    Voice { timestamp: u32, opus: &'a [u8] },
+    Voice { speaker: u8, timestamp: u32, opus: &'a [u8] },
     KeepAlive,
 }
 
 pub fn parse_plaintext(pt: &[u8]) -> Option<Plain<'_>> {
     match *pt.first()? {
         KIND_VOICE if pt.len() > 5 => Some(Plain::Voice {
+            speaker: SPEAKER_PEER,
             timestamp: u32::from_be_bytes(pt[1..5].try_into().ok()?),
             opus: &pt[5..],
+        }),
+        KIND_VOICE_FROM if pt.len() > 6 => Some(Plain::Voice {
+            speaker: pt[1],
+            timestamp: u32::from_be_bytes(pt[2..6].try_into().ok()?),
+            opus: &pt[6..],
         }),
         KIND_KEEPALIVE => Some(Plain::KeepAlive),
         _ => None,
@@ -224,7 +234,7 @@ mod tests {
     fn plaintext_parse() {
         let p = voice_plaintext(960, &[1, 2, 3]);
         match parse_plaintext(&p) {
-            Some(Plain::Voice { timestamp, opus }) => {
+            Some(Plain::Voice { timestamp, opus, .. }) => {
                 assert_eq!(timestamp, 960);
                 assert_eq!(opus, &[1, 2, 3]);
             }
@@ -237,6 +247,24 @@ mod tests {
         assert!(parse_plaintext(&[]).is_none());
         assert!(parse_plaintext(&[0, 0, 0, 0, 1]).is_none()); // voice with empty opus
         assert!(parse_plaintext(&[9]).is_none());
+    }
+
+    #[test]
+    fn group_voice_carries_the_speaker_slot() {
+        let mut p = vec![KIND_VOICE_FROM, 7];
+        p.extend_from_slice(&960u32.to_be_bytes());
+        p.extend_from_slice(&[1, 2, 3]);
+        match parse_plaintext(&p) {
+            Some(Plain::Voice { speaker, timestamp, opus }) => {
+                assert_eq!((speaker, timestamp, opus), (7, 960, &[1u8, 2, 3][..]));
+            }
+            _ => panic!("kind 2 must parse"),
+        }
+        assert!(parse_plaintext(&[KIND_VOICE_FROM, 7, 0, 0, 0, 1]).is_none()); // no opus bytes
+        match parse_plaintext(&voice_plaintext(5, &[9])) {
+            Some(Plain::Voice { speaker, .. }) => assert_eq!(speaker, SPEAKER_PEER),
+            _ => panic!(),
+        }
     }
 
     #[test]

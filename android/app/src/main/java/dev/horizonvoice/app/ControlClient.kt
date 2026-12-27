@@ -54,6 +54,15 @@ class ControlClient(
     fun callDecline(name: String) = send(Protocol.msg("call_decline", "name" to name))
     fun callEnd(name: String) = send(Protocol.msg("call_end", "name" to name))
 
+    fun groupCreate(name: String, members: List<String>) =
+        send(Protocol.msg("group_create", "name" to name, "members" to org.json.JSONArray(members)))
+    fun groupAdd(id: String, name: String) = send(Protocol.msg("group_add", "id" to id, "name" to name))
+    fun groupRemove(id: String, name: String) = send(Protocol.msg("group_remove", "id" to id, "name" to name))
+    fun groupLeave(id: String) = send(Protocol.msg("group_leave", "id" to id))
+    fun groupDelete(id: String) = send(Protocol.msg("group_delete", "id" to id))
+    fun groupJoin(id: String) = send(Protocol.msg("group_join", "id" to id))
+    fun groupCallLeave() = send(Protocol.msg("group_call_leave"))
+
     private fun send(o: JSONObject) {
         val s = socket ?: return
         try {
@@ -88,7 +97,7 @@ class ControlClient(
             if (!running) return
             if (fatal) { running = false; return }
             val s = state.value
-            state.value = s.copy(link = Link.CONNECTING, error = s.error ?: "unreachable", call = null)
+            state.value = s.copy(link = Link.CONNECTING, error = s.error ?: "unreachable", call = null, room = null, ring = null)
             try { Thread.sleep(backoff) } catch (_: InterruptedException) { return }
             backoff = minOf(backoff * 2, 15000L)
         }
@@ -143,6 +152,7 @@ class ControlClient(
                 }
                 state.value = state.value.copy(
                     friendResult = FriendResult("", false, code, System.nanoTime()),
+                    groupResult = GroupResult(false, code, System.nanoTime()),
                 )
             }
             "players" -> {
@@ -177,6 +187,34 @@ class ControlClient(
                     else -> state.value = state.value.copy(call = null, lastCallEnd = st)
                 }
             }
+            "group_state" -> {
+                val gs = ArrayList<Group>()
+                m.optJSONArray("groups")?.let { a ->
+                    for (i in 0 until a.length()) {
+                        val o = a.optJSONObject(i) ?: continue
+                        val ms = ArrayList<GroupMember>()
+                        o.optJSONArray("members")?.let { ma ->
+                            for (j in 0 until ma.length()) ma.optJSONObject(j)?.let { ms.add(GroupMember(it.optString("name"), it.optBoolean("online"))) }
+                        }
+                        gs.add(Group(o.optString("id"), o.optString("name"), o.optString("owner"), ms, strings(o.optJSONArray("live"))))
+                    }
+                }
+                state.value = state.value.copy(groups = gs)
+            }
+            "group_result" -> state.value = state.value.copy(
+                groupResult = GroupResult(m.optBoolean("ok"), m.optString("msg"), System.nanoTime()),
+            )
+            "group_ring" -> {
+                val s = state.value
+                if (s.room == null && s.call == null) {
+                    state.value = s.copy(ring = GroupRing(m.optString("id"), m.optString("name"), m.optString("from")))
+                }
+            }
+            "room_state" -> state.value = state.value.copy(
+                room = RoomInfo(m.optString("id"), m.optString("name"), strings(m.optJSONArray("members"))),
+                ring = null,
+            )
+            "room_left" -> state.value = state.value.copy(room = null)
             // "pong" and unknown types are ignored on purpose
         }
         return false
