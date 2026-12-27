@@ -236,6 +236,7 @@ fun errorText(code: String?): String = when (code) {
     "busy" -> stringResource(R.string.err_busy)
     "offline" -> stringResource(R.string.err_offline)
     "native_missing" -> stringResource(R.string.err_native)
+    "service_failed" -> stringResource(R.string.err_service)
     else -> stringResource(R.string.err_generic)
 }
 

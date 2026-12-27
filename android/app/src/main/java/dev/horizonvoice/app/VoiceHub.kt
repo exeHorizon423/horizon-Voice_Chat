@@ -24,6 +24,15 @@ data class ClientState(
     val lastCallEnd: String? = null,
 )
 
+/** What the background service is really doing, shown on the Home tab as proof. */
+data class Diag(
+    val serviceRunning: Boolean = false,
+    val wakeLock: Boolean = false,
+    val wifiLock: Boolean = false,
+    val overlayShown: Boolean = false,
+    val error: String? = null,
+)
+
 data class VoiceStats(val loss: Double = 0.0, val speaking: Boolean = false, val peerSpeaking: Boolean = false)
 
 /** Process-wide state shared by the service (writer) and the UI (reader). */
@@ -33,6 +42,7 @@ object VoiceHub {
     val speaker = MutableStateFlow(false)
     val stats = MutableStateFlow(VoiceStats())
     val callSeconds = MutableStateFlow(0)
+    val diag = MutableStateFlow(Diag())
 
     @Volatile
     var client: ControlClient? = null

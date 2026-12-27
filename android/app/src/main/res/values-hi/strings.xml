@@ -79,4 +79,19 @@
     <string name="notif_channel">वॉइस चैट</string>
     <string name="notif_connected">वॉइस सर्वर से जुड़े हैं</string>
     <string name="notif_in_call" formatted="true">%1$s के साथ कॉल में</string>
+    <string name="diag_title">क्या यह सच में चल रहा है?</string>
+    <string name="diag_service">बैकग्राउंड सर्विस</string>
+    <string name="diag_wakelock">वेक लॉक (CPU जगाए रखता है)</string>
+    <string name="diag_wifilock">Wi-Fi लॉक</string>
+    <string name="diag_engine">वॉइस इंजन</string>
+    <string name="diag_battery">बैटरी: बैकग्राउंड में चलने की अनुमति</string>
+    <string name="diag_notif">नोटिफ़िकेशन की अनुमति</string>
+    <string name="diag_overlay">तैरता माइक आइकन</string>
+    <string name="diag_on">चालू</string>
+    <string name="diag_off">बंद</string>
+    <string name="diag_fix">ठीक करें</string>
+    <string name="diag_error">त्रुटि:</string>
+    <string name="diag_hint">जुड़ें दबाने के बाद स्टेटस बार में Horizon Voice का नोटिफ़िकेशन बना रहता है। अगर गेम खोलने पर भी ऐप बंद हो जाए, तो बैटरी को Unrestricted करें और ऐप को रीसेंट ऐप्स में लॉक करें।</string>
+    <string name="err_service">Android ने बैकग्राउंड सर्विस शुरू करने की अनुमति नहीं दी। नीचे त्रुटि देखें।</string>
+    <string name="notif_running">बैकग्राउंड में चल रहा है। वेक लॉक चालू।</string>
 </resources>

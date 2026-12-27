@@ -56,6 +56,7 @@ class MicOverlay(private val context: Context) {
                 manager.addView(v, lp)
                 wm = manager
                 view = v
+                VoiceHub.diag.value = VoiceHub.diag.value.copy(overlayShown = true)
                 update()
                 main.postDelayed(poll, 500)
             } catch (_: Throwable) {
@@ -84,6 +85,7 @@ class MicOverlay(private val context: Context) {
             main.removeCallbacks(poll)
             try { view?.let { wm?.removeView(it) } } catch (_: Throwable) {}
             view = null
+            VoiceHub.diag.value = VoiceHub.diag.value.copy(overlayShown = false)
         }
     }
 }

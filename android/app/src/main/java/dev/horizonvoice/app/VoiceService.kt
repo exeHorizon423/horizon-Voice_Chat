@@ -65,6 +65,12 @@ class VoiceService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Swiping the app away from recent apps must not stop the voice. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Intentionally empty: the service keeps running and keeps its notification.
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -72,28 +78,48 @@ class VoiceService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> startVoice(intent)
+            ACTION_START -> startVoice(
+                ServerConfig(
+                    host = intent.getStringExtra(EXTRA_HOST).orEmpty(),
+                    tcpPort = intent.getIntExtra(EXTRA_TCP, 24454),
+                    udpPort = intent.getIntExtra(EXTRA_UDP, 24455),
+                    userName = intent.getStringExtra(EXTRA_NAME).orEmpty(),
+                ),
+            )
             ACTION_STOP -> { stopSelf() }
             ACTION_MUTE -> { VoiceHub.setMuted(!VoiceHub.muted.value); refreshNotification() }
             ACTION_HANGUP -> VoiceHub.state.value.call?.let { VoiceHub.client?.callEnd(it.peer) }
-            else -> if (VoiceHub.client == null) stopSelf()
+            else -> {
+                // The system restarted us after killing the process: reconnect with the saved server.
+                val p = Prefs(this)
+                if (VoiceHub.client == null) {
+                    if (p.hasServer) startVoice(p.config()) else stopSelf()
+                }
+            }
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
-    private fun startVoice(intent: Intent) {
+    private fun startVoice(cfg: ServerConfig) {
         // startForeground first: Android gives only a few seconds after startForegroundService.
-        startInForeground(buildNotification())
+        try {
+            startInForeground(buildNotification())
+        } catch (e: Throwable) {
+            // Say why instead of dying silently (missing microphone permission, Android refusing...).
+            VoiceHub.diag.value = Diag(error = e.javaClass.simpleName + ": " + (e.message ?: ""))
+            VoiceHub.state.value = ClientState(link = Link.FAILED, error = "service_failed")
+            stopSelf()
+            return
+        }
+        VoiceHub.diag.value = VoiceHub.diag.value.copy(serviceRunning = true, error = null)
         if (VoiceHub.client != null) return // already running
 
-        val cfg = ServerConfig(
-            host = intent.getStringExtra(EXTRA_HOST).orEmpty(),
-            tcpPort = intent.getIntExtra(EXTRA_TCP, 24454),
-            udpPort = intent.getIntExtra(EXTRA_UDP, 24455),
-            userName = intent.getStringExtra(EXTRA_NAME).orEmpty(),
-        )
         host = cfg.host
         acquireLocks()
+        VoiceHub.diag.value = VoiceHub.diag.value.copy(
+            wakeLock = wakeLock?.isHeld == true,
+            wifiLock = wifiLock?.isHeld == true,
+        )
         if (!NativeCore.loaded) {
             VoiceHub.state.value = ClientState(link = Link.FAILED, error = "native_missing")
             stopSelf()
@@ -277,15 +303,21 @@ class VoiceService : Service() {
     private fun buildNotification(): Notification {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
+            val ch = NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_DEFAULT)
+            ch.setSound(null, null)
+            ch.enableVibration(false)
+            nm.createNotificationChannel(ch)
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val call = VoiceHub.state.value.call
         val b = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_voice)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(if (call != null && call.state == "active") getString(R.string.notif_in_call, call.peer) else getString(R.string.notif_connected))
+            .setContentText(if (call != null && call.state == "active") getString(R.string.notif_in_call, call.peer) else getString(R.string.notif_running))
             .setOngoing(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .addAction(0, getString(if (VoiceHub.muted.value) R.string.call_unmute else R.string.call_mute), pi(ACTION_MUTE, 1))
@@ -313,8 +345,10 @@ class VoiceService : Service() {
         }
         try { wakeLock?.release() } catch (_: Throwable) {}
         try { wifiLock?.release() } catch (_: Throwable) {}
-        VoiceHub.state.value = ClientState()
+        // Keep a failure visible: if we stopped because something broke, the user must see why.
+        if (VoiceHub.state.value.link != Link.FAILED) VoiceHub.state.value = ClientState()
         VoiceHub.stats.value = VoiceStats()
+        VoiceHub.diag.value = Diag(error = VoiceHub.diag.value.error)
         super.onDestroy()
     }
 
@@ -327,7 +361,7 @@ class VoiceService : Service() {
         const val EXTRA_TCP = "tcp"
         const val EXTRA_UDP = "udp"
         const val EXTRA_NAME = "name"
-        private const val CHANNEL = "voice"
+        private const val CHANNEL = "voice_status"
         private const val NOTIF_ID = 7
 
         /** Call from the Connect button while the app is visible. */

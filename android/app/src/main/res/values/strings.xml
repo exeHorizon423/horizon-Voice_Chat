@@ -79,4 +79,19 @@
     <string name="notif_channel">Voice chat</string>
     <string name="notif_connected">Connected to the voice server</string>
     <string name="notif_in_call" formatted="true">In a call with %1$s</string>
+    <string name="diag_title">Is it really running?</string>
+    <string name="diag_service">Background service</string>
+    <string name="diag_wakelock">Wake lock (keeps the CPU awake)</string>
+    <string name="diag_wifilock">Wi-Fi lock</string>
+    <string name="diag_engine">Voice engine</string>
+    <string name="diag_battery">Battery: allowed to run in background</string>
+    <string name="diag_notif">Notifications allowed</string>
+    <string name="diag_overlay">Floating microphone icon</string>
+    <string name="diag_on">ON</string>
+    <string name="diag_off">OFF</string>
+    <string name="diag_fix">Fix</string>
+    <string name="diag_error">Error:</string>
+    <string name="diag_hint">After you press Connect, a Horizon Voice notification stays in the status bar. If the app still closes when you open the game, turn battery to Unrestricted and lock the app in recent apps.</string>
+    <string name="err_service">Android did not allow the background service to start. See the error below.</string>
+    <string name="notif_running">Running in the background. Wake lock on.</string>
 </resources>

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,7 +91,7 @@ fun MainScreen(prefs: Prefs, onChangeServer: () -> Unit) {
 private fun HomeTab(prefs: Prefs, st: ClientState, onChangeServer: () -> Unit) {
     val ctx = LocalContext.current
     val connected = st.link == Link.CONNECTED
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.home_server), color = Muted)
         Text(if (st.serverName.isNotBlank()) st.serverName else prefs.host, fontSize = 28.sp)
         Spacer(Modifier.height(8.dp))
@@ -106,7 +108,11 @@ private fun HomeTab(prefs: Prefs, st: ClientState, onChangeServer: () -> Unit) {
         }
         Spacer(Modifier.height(28.dp))
         if (st.link == Link.IDLE || st.link == Link.FAILED) {
-            Button(onClick = { VoiceService.start(ctx, prefs.config()) }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+            Button(onClick = {
+                VoiceService.start(ctx, prefs.config())
+                // The one setting that keeps Android from closing us when the game opens.
+                if (!isBatteryExempt(ctx)) requestBatteryExemption(ctx)
+            }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
                 Text(stringResource(R.string.home_connect))
             }
         } else {
@@ -118,7 +124,9 @@ private fun HomeTab(prefs: Prefs, st: ClientState, onChangeServer: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.home_hint_game), color = Muted, textAlign = TextAlign.Center)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
+        DiagnosticsCard()
+        Spacer(Modifier.height(8.dp))
         TextButton(onClick = onChangeServer) { Text(stringResource(R.string.home_change_server)) }
     }
 }

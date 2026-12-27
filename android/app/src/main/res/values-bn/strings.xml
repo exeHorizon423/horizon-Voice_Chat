@@ -79,4 +79,19 @@
     <string name="notif_channel">ভয়েস চ্যাট</string>
     <string name="notif_connected">ভয়েস সার্ভারে যুক্ত আছে</string>
     <string name="notif_in_call" formatted="true">%1$s-এর সঙ্গে কলে আছে</string>
+    <string name="diag_title">সত্যিই কি চলছে?</string>
+    <string name="diag_service">ব্যাকগ্রাউন্ড সার্ভিস</string>
+    <string name="diag_wakelock">ওয়েক লক (CPU জাগিয়ে রাখে)</string>
+    <string name="diag_wifilock">Wi-Fi লক</string>
+    <string name="diag_engine">ভয়েস ইঞ্জিন</string>
+    <string name="diag_battery">ব্যাটারি: ব্যাকগ্রাউন্ডে চলার অনুমতি</string>
+    <string name="diag_notif">নোটিফিকেশনের অনুমতি</string>
+    <string name="diag_overlay">ভাসমান মাইক আইকন</string>
+    <string name="diag_on">চালু</string>
+    <string name="diag_off">বন্ধ</string>
+    <string name="diag_fix">ঠিক করুন</string>
+    <string name="diag_error">ত্রুটি:</string>
+    <string name="diag_hint">যুক্ত হন চাপার পর স্ট্যাটাস বারে Horizon Voice-এর নোটিফিকেশন থেকে যায়। গেম খুললেও অ্যাপ বন্ধ হয়ে গেলে ব্যাটারি Unrestricted করুন আর অ্যাপটা রিসেন্ট অ্যাপসে লক করুন।</string>
+    <string name="err_service">Android ব্যাকগ্রাউন্ড সার্ভিস চালু করতে দেয়নি। নিচের ত্রুটি দেখুন।</string>
+    <string name="notif_running">ব্যাকগ্রাউন্ডে চলছে। ওয়েক লক চালু।</string>
 </resources>
