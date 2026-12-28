@@ -24,10 +24,20 @@ android {
     // debug key and the phone refuses to update the installed app (install error -7).
     signingConfigs {
         getByName("debug") {
-            storeFile = file("horizon-voice.keystore")
-            storePassword = "horizonvoice"
-            keyAlias = "horizonvoice"
-            keyPassword = "horizonvoice"
+            // The private key comes from GitHub Secrets (HV_KEYSTORE_FILE and friends).
+            // Without them (a local build) the old public test key is used.
+            val secretFile = System.getenv("HV_KEYSTORE_FILE")
+            if (!secretFile.isNullOrEmpty() && file(secretFile).exists()) {
+                storeFile = file(secretFile)
+                storePassword = System.getenv("HV_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("HV_KEY_ALIAS") ?: "horizonvoice"
+                keyPassword = System.getenv("HV_KEYSTORE_PASSWORD")
+            } else {
+                storeFile = file("horizon-voice.keystore")
+                storePassword = "horizonvoice"
+                keyAlias = "horizonvoice"
+                keyPassword = "horizonvoice"
+            }
         }
     }
 
