@@ -8,9 +8,13 @@ data class CallInfo(val peer: String, val state: String) // state: ringing_out, 
 data class FriendResult(val name: String, val ok: Boolean, val code: String, val nonce: Long)
 
 data class GroupMember(val name: String, val online: Boolean)
-data class Group(val id: String, val name: String, val owner: String, val members: List<GroupMember>, val live: List<String>)
+data class Group(val id: String, val name: String, val owner: String, val members: List<GroupMember>, val live: List<String>, val locked: Boolean = false)
+/** One line of the server-wide group list. */
+data class DirEntry(val id: String, val name: String, val owner: String, val count: Int, val locked: Boolean, val live: Int)
+/** What one listener chose for one player. */
+data class PlayerPref(val muted: Boolean = false, val volume: Float = 1f)
 /** The group voice room this phone is in right now. [members] includes this phone's own player. */
-data class RoomInfo(val id: String, val name: String, val members: List<String>)
+data class RoomInfo(val id: String, val name: String, val members: List<String>, val slots: Map<String, Int> = emptyMap())
 data class GroupRing(val id: String, val name: String, val from: String)
 data class GroupResult(val ok: Boolean, val msg: String, val nonce: Long)
 
@@ -28,6 +32,7 @@ data class ClientState(
     val friendResult: FriendResult? = null,
     val call: CallInfo? = null,
     val groups: List<Group> = emptyList(),
+    val directory: List<DirEntry> = emptyList(),
     val room: RoomInfo? = null,
     /** A group call somebody started that this phone has not joined yet. */
     val ring: GroupRing? = null,
@@ -46,7 +51,7 @@ data class Diag(
 )
 
 /** [udpOk]: the server answered over UDP in the last 12 s, so voice packets can travel both ways. */
-data class VoiceStats(val loss: Double = 0.0, val speaking: Boolean = false, val peerSpeaking: Boolean = false, val udpOk: Boolean = false)
+data class VoiceStats(val loss: Double = 0.0, val speaking: Boolean = false, val peerSpeaking: Boolean = false, val udpOk: Boolean = false, val talking: Set<Int> = emptySet())
 
 /** Process-wide state shared by the service (writer) and the UI (reader). */
 object VoiceHub {
@@ -65,6 +70,46 @@ object VoiceHub {
 
     @Volatile
     var core: Long = 0L
+
+    /** Per-player mute and volume, by lower-case name. Loaded by the service, edited from the call screen. */
+    val playerPrefs = MutableStateFlow<Map<String, PlayerPref>>(emptyMap())
+
+    fun loadPlayerPrefs(prefs: Prefs) {
+        val out = HashMap<String, PlayerPref>()
+        try {
+            val o = org.json.JSONObject(prefs.playerPrefsJson)
+            for (k in o.keys()) {
+                val e = o.optJSONObject(k) ?: continue
+                out[k] = PlayerPref(e.optBoolean("m"), e.optDouble("v", 1.0).toFloat().coerceIn(0f, 2f))
+            }
+        } catch (_: Exception) {
+        }
+        playerPrefs.value = out
+    }
+
+    fun setPlayer(prefs: Prefs, name: String, pref: PlayerPref) {
+        val next = HashMap(playerPrefs.value)
+        next[name.lowercase()] = pref
+        playerPrefs.value = next
+        val o = org.json.JSONObject()
+        for ((k, v) in next) o.put(k, org.json.JSONObject().put("m", v.muted).put("v", v.volume.toDouble()))
+        prefs.playerPrefsJson = o.toString()
+        applySpeakers()
+    }
+
+    /** Push every participant's mute/volume choice into the voice engine (slot 255 = the other side of a 1:1 call). */
+    fun applySpeakers() {
+        val h = core
+        if (h == 0L || !NativeCore.loaded) return
+        val st = state.value
+        val prefs = playerPrefs.value
+        fun apply(name: String, slot: Int) {
+            val p = prefs[name.lowercase()]
+            NativeCore.nativeSetSpeaker(h, slot, p?.muted ?: false, p?.volume ?: 1f)
+        }
+        st.room?.slots?.forEach { (n, s) -> apply(n, s) }
+        st.call?.let { apply(it.peer, 255) }
+    }
 
     fun dismissRing() {
         state.value = state.value.copy(ring = null)

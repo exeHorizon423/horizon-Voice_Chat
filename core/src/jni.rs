@@ -3,7 +3,7 @@
 //! Every function catches panics and bad handles: a bug here must degrade voice, never crash the app.
 
 use jni::objects::{JClass, JShortArray, JString};
-use jni::sys::{jboolean, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -119,6 +119,24 @@ pub extern "system" fn Java_dev_horizonvoice_app_NativeCore_nativePullPlayback(
     } else {
         JNI_FALSE
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_horizonvoice_app_NativeCore_nativeSetSpeaker(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    slot: jint,
+    muted: jboolean,
+    gain: jfloat,
+) {
+    guarded((), || {
+        if let Some(e) = engine(h) {
+            if (0..=255).contains(&slot) {
+                e.set_speaker(slot as u8, muted != JNI_FALSE, gain);
+            }
+        }
+    });
 }
 
 #[no_mangle]

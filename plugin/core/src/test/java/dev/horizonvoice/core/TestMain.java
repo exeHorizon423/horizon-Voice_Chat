@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -77,6 +78,7 @@ public final class TestMain {
         run("udp not relayed without call", TestMain::testUdpNoCall);
         run("groups: create, edit, persist", TestMain::testGroups);
         run("groups: voice room relay", TestMain::testGroupRoom);
+        run("groups: passwords and the public list", TestMain::testGroupPasswords);
         System.out.println();
         System.out.println(checks + " checks, " + failures + " failures");
         System.exit(failures == 0 ? 0 : 1);
@@ -734,6 +736,97 @@ public final class TestMain {
         }
     }
 
+
+    static Map<String, Object> dirEntry(Map<String, Object> dir, String name) {
+        for (Object o : list(dir, "groups")) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> g = (Map<String, Object>) o;
+            if (name.equals(g.get("name"))) {
+                return g;
+            }
+        }
+        return null;
+    }
+
+    static void testGroupPasswords() throws Exception {
+        Path dir = Files.createTempDirectory("hvpass");
+        VoiceConfig cfg = VoiceConfig.of("T", 0, 0).withFriendsFile(dir.resolve("friends.txt"));
+        VoiceServer s = server(cfg);
+        String lockedId;
+        String openId;
+        try (Client a = Client.login(s, "Alice", "p"); Client b = Client.login(s, "Bob", "p")) {
+            a.send("{\"t\":\"group_create\",\"name\":\"Secret\",\"password\":\"s3cret pass\",\"members\":[]}");
+            lockedId = (String) a.expect("group_result").get("id");
+            a.send("{\"t\":\"group_create\",\"name\":\"Open\",\"members\":[]}");
+            openId = (String) a.expect("group_result").get("id");
+
+            // everyone can see every group, with the lock flag but never the password
+            b.send("{\"t\":\"group_list\"}");
+            Map<String, Object> d = b.expect("group_directory");
+            check(dirEntry(d, "Secret") != null && Boolean.TRUE.equals(dirEntry(d, "Secret").get("locked")), "locked group is listed as locked");
+            check(dirEntry(d, "Open") != null && Boolean.FALSE.equals(dirEntry(d, "Open").get("locked")), "open group is listed as open");
+            check(!d.toString().contains("s3cret"), "directory never carries the password");
+            check(((Number) dirEntry(d, "Secret").get("count")).intValue() == 1, "member count shown");
+
+            // wrong passwords are refused, and the group stays closed
+            b.send("{\"t\":\"group_enter\",\"id\":\"" + lockedId + "\",\"password\":\"nope\"}");
+            Map<String, Object> r = b.expect("group_result");
+            check(Boolean.FALSE.equals(r.get("ok")) && "Wrong password".equals(r.get("msg")), "wrong password refused: " + r);
+            b.send("{\"t\":\"group_enter\",\"id\":\"" + lockedId + "\"}");
+            check(Boolean.FALSE.equals(b.expect("group_result").get("ok")), "missing password refused");
+            b.send("{\"t\":\"group_join\",\"id\":\"" + lockedId + "\"}");
+            check(Boolean.FALSE.equals(b.expect("group_result").get("ok")), "cannot join the voice room without being a member");
+
+            // brute force is slowed down: 5 wrong tries, then even the right password waits
+            for (int i = 0; i < 3; i++) {
+                b.send("{\"t\":\"group_enter\",\"id\":\"" + lockedId + "\",\"password\":\"x" + i + "\"}");
+                b.expect("group_result");
+            }
+            b.send("{\"t\":\"group_enter\",\"id\":\"" + lockedId + "\",\"password\":\"s3cret pass\"}");
+            r = b.expect("group_result");
+            check(Boolean.FALSE.equals(r.get("ok")) && String.valueOf(r.get("msg")).startsWith("Too many"), "locked out after 5 wrong tries: " + r);
+        }
+        try (Client c = Client.login(s, "Carol", "p"); Client a = Client.login(s, "Alice", "p")) {
+            // a fresh connection with the right password gets in
+            c.send("{\"t\":\"group_enter\",\"id\":\"" + lockedId + "\",\"password\":\"s3cret pass\"}");
+            Map<String, Object> r = c.expect("group_result");
+            check(Boolean.TRUE.equals(r.get("ok")), "right password gets in: " + r);
+            check(groupOf(c.expectWhere("group_state", m -> groupOf(m, "Secret") != null), "Secret") != null, "new member sees the group");
+            a.expectWhere("group_state", m -> names(groupOf(m, "Secret"), "members", false).contains("Carol"));
+            c.send("{\"t\":\"group_enter\",\"id\":\"" + lockedId + "\"}");
+            check(Boolean.TRUE.equals(c.expect("group_result").get("ok")), "members can open it again without the password");
+
+            // an open group needs no password
+            c.send("{\"t\":\"group_enter\",\"id\":\"" + openId + "\"}");
+            check(Boolean.TRUE.equals(c.expect("group_result").get("ok")), "open group: straight in");
+
+            // only the owner changes the password
+            c.send("{\"t\":\"group_set_password\",\"id\":\"" + lockedId + "\",\"password\":\"hack\"}");
+            check(Boolean.FALSE.equals(c.expect("group_result").get("ok")), "a member cannot change the password");
+            a.send("{\"t\":\"group_set_password\",\"id\":\"" + openId + "\",\"password\":\"later\"}");
+            check(Boolean.TRUE.equals(a.expect("group_result").get("ok")), "owner adds a password to an open group");
+            a.send("{\"t\":\"group_set_password\",\"id\":\"" + lockedId + "\",\"password\":\"\"}");
+            check(Boolean.TRUE.equals(a.expect("group_result").get("ok")), "owner removes a password");
+            a.send("{\"t\":\"group_set_password\",\"id\":\"" + lockedId + "\",\"password\":\"" + "x".repeat(40) + "\"}");
+            check(Boolean.FALSE.equals(a.expect("group_result").get("ok")), "over-long password refused");
+        }
+        s.stop();
+
+        // passwords are stored as salted hashes and survive a restart
+        String file = Files.readString(dir.resolve("groups.txt"));
+        check(!file.contains("later") && !file.contains("s3cret"), "no plain-text password on disk");
+        check(file.lines().anyMatch(l -> l.contains("\tOpen\t") && l.matches(".*\t[0-9a-f]{32}:[0-9a-f]{64}$")), "salted hash on disk: " + file);
+        VoiceServer s2 = server(cfg);
+        try (Client b = Client.login(s2, "Bob", "p")) {
+            b.send("{\"t\":\"group_enter\",\"id\":\"" + openId + "\",\"password\":\"wrong\"}");
+            check(Boolean.FALSE.equals(b.expect("group_result").get("ok")), "password still required after restart");
+            b.send("{\"t\":\"group_enter\",\"id\":\"" + openId + "\",\"password\":\"later\"}");
+            check(Boolean.TRUE.equals(b.expect("group_result").get("ok")), "and still accepted after restart");
+        } finally {
+            s2.stop();
+        }
+    }
+
     static void testGroupRoom() throws Exception {
         VoiceServer s = server();
         try (Client a = Client.login(s, "Alice", "p"); Client b = Client.login(s, "Bob", "p");
@@ -760,6 +853,7 @@ public final class TestMain {
             a.send("{\"t\":\"group_join\",\"id\":\"" + id + "\"}");
             check(names(a.expect("room_state"), "members", false).equals(List.of("Alice")), "Alice is alone in the room");
             Map<String, Object> ring = b.expect("group_ring");
+            // (room_state of Alice carried her slot; checked below once three are in)
             check(id.equals(ring.get("id")) && "Alice".equals(ring.get("from")), "members are told a call started");
             check(d.read(300) == null, "outsiders are not told");
             b.expectWhere("group_state", m -> names(groupOf(m, "Room"), "live", false).equals(List.of("Alice")));
@@ -767,8 +861,14 @@ public final class TestMain {
             b.send("{\"t\":\"group_join\",\"id\":\"" + id + "\"}");
             check(names(b.expectWhere("room_state", m -> true), "members", false).size() == 2, "Bob joins");
             c.send("{\"t\":\"group_join\",\"id\":\"" + id + "\"}");
-            c.expectWhere("room_state", m -> list(m, "members").size() == 3);
+            Map<String, Object> rs3 = c.expectWhere("room_state", m -> list(m, "members").size() == 3);
             a.expectWhere("room_state", m -> list(m, "members").size() == 3);
+            Map<String, Long> slotOf = new HashMap<>();
+            for (Object o : list(rs3, "slots")) {
+                Map<?, ?> m = (Map<?, ?>) o;
+                slotOf.put((String) m.get("name"), ((Number) m.get("slot")).longValue());
+            }
+            check(slotOf.size() == 3 && slotOf.values().stream().distinct().count() == 3, "room_state names every speaker's slot: " + slotOf);
 
             // everyone hears everyone else, tagged with the speaker's slot (kind 2)
             a.udpSend(a.nextCounter(), 0, payload);
@@ -783,6 +883,7 @@ public final class TestMain {
             byte[] ba = a.udpRecv(1500);
             byte[] bc = c.udpRecv(1500);
             check(ba != null && bc != null && ba[1] == bc[1] && ba[1] != gb[1], "Bob has a different slot than Alice");
+            check(gb[1] == slotOf.get("Alice") && ba[1] == slotOf.get("Bob"), "packet slots match the names in room_state");
 
             // busy rules
             d.send("{\"t\":\"group_join\",\"id\":\"" + id + "\"}");

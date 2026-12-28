@@ -21,6 +21,7 @@ object NativeCore {
     @JvmStatic external fun nativePullPlayback(h: Long, out: ShortArray, len: Int): Boolean
     @JvmStatic external fun nativeSetMuted(h: Long, muted: Boolean)
     @JvmStatic external fun nativeSetInCall(h: Long, inCall: Boolean)
+    @JvmStatic external fun nativeSetSpeaker(h: Long, slot: Int, muted: Boolean, gain: Float)
     @JvmStatic external fun nativeStats(h: Long): String
     @JvmStatic external fun nativeStop(h: Long)
     @JvmStatic external fun nativeDestroy(h: Long)

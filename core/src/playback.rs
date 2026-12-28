@@ -215,11 +215,46 @@ const SPEAKER_IDLE_MS: u64 = 15_000;
 pub struct Mixer {
     speakers: std::collections::HashMap<u8, (Playback, u64)>, // speaker -> (stream, last packet ms)
     scratch: Vec<i16>,
+    /// The listener's own choice per speaker: (muted, gain 0.0..=2.0). Kept for slots that are not talking now.
+    controls: std::collections::HashMap<u8, (bool, f32)>,
 }
+
+/// A speaker counts as "talking" while their last packet is this recent (a talker sends every 20 ms).
+pub const TALKING_MS: u64 = 400;
 
 impl Mixer {
     pub fn new() -> Result<Self, String> {
-        Ok(Mixer { speakers: std::collections::HashMap::new(), scratch: vec![0; FRAME] })
+        Ok(Mixer {
+            speakers: std::collections::HashMap::new(),
+            scratch: vec![0; FRAME],
+            controls: std::collections::HashMap::new(),
+        })
+    }
+
+    /// Mute one speaker or change how loud they are (1.0 = normal, 2.0 = double). Applies to the
+    /// speaker's slot now and whenever that slot talks later.
+    pub fn set_speaker(&mut self, slot: u8, muted: bool, gain: f32) {
+        self.controls.insert(slot, (muted, gain.clamp(0.0, 2.0)));
+    }
+
+    pub fn controls(&self) -> std::collections::HashMap<u8, (bool, f32)> {
+        self.controls.clone()
+    }
+
+    pub fn restore_controls(&mut self, c: std::collections::HashMap<u8, (bool, f32)>) {
+        self.controls = c;
+    }
+
+    /// Slots whose last packet arrived within [`TALKING_MS`]: who is talking right now.
+    pub fn talking(&self, now_ms: u64) -> Vec<u8> {
+        let mut v: Vec<u8> = self
+            .speakers
+            .iter()
+            .filter(|(_, (_, last))| now_ms.saturating_sub(*last) < TALKING_MS)
+            .map(|(slot, _)| *slot)
+            .collect();
+        v.sort_unstable();
+        v
     }
 
     pub fn speakers(&self) -> usize {
@@ -252,11 +287,16 @@ impl Mixer {
         }
         let mut any = false;
         let mut acc = [0i32; FRAME];
-        for (p, _) in self.speakers.values_mut() {
+        for (slot, (p, _)) in self.speakers.iter_mut() {
+            // Always pull so a muted speaker's decoder and jitter buffer keep running in step.
             if p.pull(&mut self.scratch) {
+                let (muted, gain) = self.controls.get(slot).copied().unwrap_or((false, 1.0));
+                if muted {
+                    continue;
+                }
                 any = true;
                 for (a, s) in acc.iter_mut().zip(self.scratch.iter()) {
-                    *a += *s as i32;
+                    *a += (*s as f32 * gain) as i32;
                 }
             }
         }
@@ -491,5 +531,43 @@ mod tests {
             m.pull(&mut out, 10);
         }
         assert!(out.iter().any(|&s| s != 0));
+    }
+
+    #[test]
+    fn muting_and_volume_apply_to_one_speaker_only() {
+        let enc = encode_tone(12);
+        let heard = |mute1: bool, gain1: f32, mute2: bool| -> f32 {
+            let mut m = Mixer::new().unwrap();
+            m.set_speaker(1, mute1, gain1);
+            m.set_speaker(2, mute2, 1.0);
+            for (i, f) in enc.iter().enumerate().take(6) {
+                m.push(1, (i * FRAME) as u32, f, i as u64 * 20);
+            }
+            let mut out = vec![0i16; FRAME];
+            let mut peak = 0f32;
+            for _ in 0..4 {
+                m.pull(&mut out, 100);
+                peak = peak.max(energy(&out));
+            }
+            peak
+        };
+        let normal = heard(false, 1.0, false);
+        assert!(normal > 0.0);
+        assert_eq!(heard(true, 1.0, false), 0.0, "a muted speaker is silent");
+        assert!(heard(false, 0.5, false) < normal * 0.6, "half volume is clearly quieter");
+        assert!(heard(false, 2.0, false) > normal * 1.5, "double volume is clearly louder");
+        // muting speaker 2 changes nothing for speaker 1
+        assert!((heard(false, 1.0, true) - normal).abs() < normal * 0.01);
+    }
+
+    #[test]
+    fn talking_lists_recent_speakers_only() {
+        let enc = encode_tone(2);
+        let mut m = Mixer::new().unwrap();
+        m.push(7, 0, &enc[0], 1000);
+        m.push(3, 0, &enc[0], 1300);
+        assert_eq!(m.talking(1350), vec![3, 7]);
+        assert_eq!(m.talking(1500), vec![3]);
+        assert!(m.talking(2000).is_empty());
     }
 }

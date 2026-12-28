@@ -54,8 +54,11 @@ class ControlClient(
     fun callDecline(name: String) = send(Protocol.msg("call_decline", "name" to name))
     fun callEnd(name: String) = send(Protocol.msg("call_end", "name" to name))
 
-    fun groupCreate(name: String, members: List<String>) =
-        send(Protocol.msg("group_create", "name" to name, "members" to org.json.JSONArray(members)))
+    fun groupCreate(name: String, members: List<String>, password: String = "") =
+        send(Protocol.msg("group_create", "name" to name, "members" to org.json.JSONArray(members), "password" to password))
+    fun groupList() = send(Protocol.msg("group_list"))
+    fun groupEnter(id: String, password: String) = send(Protocol.msg("group_enter", "id" to id, "password" to password))
+    fun groupSetPassword(id: String, password: String) = send(Protocol.msg("group_set_password", "id" to id, "password" to password))
     fun groupAdd(id: String, name: String) = send(Protocol.msg("group_add", "id" to id, "name" to name))
     fun groupRemove(id: String, name: String) = send(Protocol.msg("group_remove", "id" to id, "name" to name))
     fun groupLeave(id: String) = send(Protocol.msg("group_leave", "id" to id))
@@ -196,7 +199,7 @@ class ControlClient(
                         o.optJSONArray("members")?.let { ma ->
                             for (j in 0 until ma.length()) ma.optJSONObject(j)?.let { ms.add(GroupMember(it.optString("name"), it.optBoolean("online"))) }
                         }
-                        gs.add(Group(o.optString("id"), o.optString("name"), o.optString("owner"), ms, strings(o.optJSONArray("live"))))
+                        gs.add(Group(o.optString("id"), o.optString("name"), o.optString("owner"), ms, strings(o.optJSONArray("live")), o.optBoolean("locked")))
                     }
                 }
                 state.value = state.value.copy(groups = gs)
@@ -210,10 +213,26 @@ class ControlClient(
                     state.value = s.copy(ring = GroupRing(m.optString("id"), m.optString("name"), m.optString("from")))
                 }
             }
-            "room_state" -> state.value = state.value.copy(
-                room = RoomInfo(m.optString("id"), m.optString("name"), strings(m.optJSONArray("members"))),
-                ring = null,
-            )
+            "group_directory" -> {
+                val list = ArrayList<DirEntry>()
+                m.optJSONArray("groups")?.let { a ->
+                    for (i in 0 until a.length()) {
+                        val o = a.optJSONObject(i) ?: continue
+                        list.add(DirEntry(o.optString("id"), o.optString("name"), o.optString("owner"), o.optInt("count"), o.optBoolean("locked"), o.optInt("live")))
+                    }
+                }
+                state.value = state.value.copy(directory = list)
+            }
+            "room_state" -> {
+                val slots = HashMap<String, Int>()
+                m.optJSONArray("slots")?.let { a ->
+                    for (i in 0 until a.length()) a.optJSONObject(i)?.let { slots[it.optString("name")] = it.optInt("slot") }
+                }
+                state.value = state.value.copy(
+                    room = RoomInfo(m.optString("id"), m.optString("name"), strings(m.optJSONArray("members")), slots),
+                    ring = null,
+                )
+            }
             "room_left" -> state.value = state.value.copy(room = null)
             // "pong" and unknown types are ignored on purpose
         }

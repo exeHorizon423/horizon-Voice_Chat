@@ -2,7 +2,6 @@ package dev.horizonvoice.app
 
 import android.content.Context
 import android.media.AudioManager
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -47,7 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -60,6 +60,10 @@ fun GroupsTab(st: ClientState, myName: String) {
     var name by rememberSaveable { mutableStateOf("") }
     val picked = remember { mutableStateListOf<String>() }
     var addTo by remember { mutableStateOf<Group?>(null) }
+    var newPass by rememberSaveable { mutableStateOf("") }
+    var passFor by remember { mutableStateOf<Group?>(null) }
+    var joinDir by remember { mutableStateOf<DirEntry?>(null) }
+    LaunchedEffect(connected, st.groups.size) { if (connected) client?.groupList() }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -74,7 +78,7 @@ fun GroupsTab(st: ClientState, myName: String) {
             if (res.ok) {
                 Text(res.msg, color = Good)
             } else {
-                Text(res.msg.let { if (it == "busy") stringResource(R.string.err_busy) else it }, color = MaterialTheme.colorScheme.error)
+                Text(groupMessage(res.msg), color = MaterialTheme.colorScheme.error)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -86,6 +90,12 @@ fun GroupsTab(st: ClientState, myName: String) {
                         name, { name = it.take(24) },
                         label = { Text(stringResource(R.string.groups_name_hint)) },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        newPass, { newPass = it.take(32) },
+                        label = { Text(stringResource(R.string.groups_password_hint)) },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = PasswordVisualTransformation(),
                     )
                     Text(stringResource(R.string.groups_pick), color = Muted)
                     val others = st.players.filter { !it.name.equals(myName, ignoreCase = true) }
@@ -102,14 +112,14 @@ fun GroupsTab(st: ClientState, myName: String) {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { creating = false; name = ""; picked.clear() }, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(onClick = { creating = false; name = ""; newPass = ""; picked.clear() }, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.call_cancel))
                         }
                         Button(
                             enabled = connected && name.isNotBlank(),
                             onClick = {
-                                client?.groupCreate(name.trim(), picked.toList())
-                                creating = false; name = ""; picked.clear()
+                                client?.groupCreate(name.trim(), picked.toList(), newPass)
+                                creating = false; name = ""; newPass = ""; picked.clear()
                             },
                             modifier = Modifier.weight(1f),
                         ) { Text(stringResource(R.string.groups_create)) }
@@ -123,12 +133,39 @@ fun GroupsTab(st: ClientState, myName: String) {
             Text(stringResource(R.string.groups_none), color = Muted)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item(key = "dir-head") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.groups_all_title), fontSize = 20.sp, modifier = Modifier.weight(1f))
+                    TextButton(enabled = connected, onClick = { client?.groupList() }) { Text(stringResource(R.string.groups_refresh)) }
+                }
+            }
+            val mineIds = st.groups.map { it.id }.toSet()
+            val others = st.directory.filter { it.id !in mineIds }
+            if (others.isEmpty()) {
+                item(key = "dir-none") { Text(stringResource(R.string.groups_all_none), color = Muted) }
+            }
+            items(others, key = { "dir-" + it.id }) { d ->
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(d.name + if (d.locked) "  \uD83D\uDD12" else "", fontSize = 17.sp)
+                            Text(stringResource(R.string.groups_owner, d.owner) + "  ·  " + stringResource(R.string.groups_count, d.count), color = Muted, fontSize = 13.sp)
+                        }
+                        Button(enabled = connected, onClick = { if (d.locked) joinDir = d else client?.groupEnter(d.id, "") }) {
+                            Text(stringResource(R.string.groups_enter))
+                        }
+                    }
+                }
+            }
+            item(key = "mine-head") {
+                Text(stringResource(R.string.groups_mine_title), fontSize = 20.sp, modifier = Modifier.padding(top = 6.dp))
+            }
             items(st.groups, key = { it.id }) { g ->
                 val mine = g.owner.equals(myName, ignoreCase = true)
                 val live = g.live.isNotEmpty()
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(g.name, fontSize = 19.sp)
+                        Text(g.name + if (g.locked) "  \uD83D\uDD12" else "", fontSize = 19.sp)
                         Text(stringResource(R.string.groups_owner, g.owner), color = Muted, fontSize = 13.sp)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
@@ -155,6 +192,9 @@ fun GroupsTab(st: ClientState, myName: String) {
                                 Text(stringResource(R.string.groups_leave))
                             }
                             if (mine) {
+                                TextButton(enabled = connected, onClick = { passFor = g }) {
+                                    Text(stringResource(R.string.groups_password))
+                                }
                                 TextButton(enabled = connected, onClick = { client?.groupDelete(g.id) }) {
                                     Text(stringResource(R.string.groups_delete), color = Danger)
                                 }
@@ -187,6 +227,72 @@ fun GroupsTab(st: ClientState, myName: String) {
             dismissButton = { TextButton(onClick = { addTo = null }) { Text(stringResource(R.string.call_cancel)) } },
         )
     }
+
+    val jd = joinDir
+    if (jd != null) {
+        var pw by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { joinDir = null },
+            title = { Text(stringResource(R.string.groups_enter_title, jd.name)) },
+            text = {
+                OutlinedTextField(
+                    pw, { pw = it.take(32) },
+                    label = { Text(stringResource(R.string.groups_password_hint)) },
+                    singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = pw.isNotEmpty(), onClick = { client?.groupEnter(jd.id, pw); joinDir = null }) {
+                    Text(stringResource(R.string.groups_enter))
+                }
+            },
+            dismissButton = { TextButton(onClick = { joinDir = null }) { Text(stringResource(R.string.call_cancel)) } },
+        )
+    }
+    val pf = passFor
+    if (pf != null) {
+        var pw by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { passFor = null },
+            title = { Text(stringResource(R.string.groups_password_title, pf.name)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(if (pf.locked) R.string.groups_password_is_set else R.string.groups_password_not_set), color = Muted)
+                    OutlinedTextField(
+                        pw, { pw = it.take(32) },
+                        label = { Text(stringResource(R.string.groups_password_hint)) },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = pw.isNotEmpty(), onClick = { client?.groupSetPassword(pf.id, pw); passFor = null }) {
+                    Text(stringResource(R.string.groups_password_save))
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (pf.locked) {
+                        TextButton(onClick = { client?.groupSetPassword(pf.id, ""); passFor = null }) {
+                            Text(stringResource(R.string.groups_password_remove), color = Danger)
+                        }
+                    }
+                    TextButton(onClick = { passFor = null }) { Text(stringResource(R.string.call_cancel)) }
+                }
+            },
+        )
+    }
+}
+
+/** Server messages are English; show them in the app's language. */
+@Composable
+fun groupMessage(msg: String): String = when {
+    msg == "busy" -> stringResource(R.string.err_busy)
+    msg.startsWith("Wrong password") -> stringResource(R.string.gm_wrong_password)
+    msg.startsWith("Too many wrong") -> stringResource(R.string.gm_too_many)
+    msg.startsWith("No such group") -> stringResource(R.string.gm_no_group)
+    msg.startsWith("Group is full") -> stringResource(R.string.gm_full)
+    else -> msg
 }
 
 /** "X started a group call" banner with Join. Shown on top of every tab. */
@@ -214,49 +320,40 @@ fun GroupRingBanner(ring: GroupRing) {
     }
 }
 
-/** Full-screen group call: who is in it, mute, speaker, leave. */
+/** Full-screen group call: you on top, everyone else below with their own mute and volume. */
 @Composable
-fun RoomScreen(room: RoomInfo, myName: String) {
+fun RoomScreen(room: RoomInfo, prefs: Prefs) {
+    val myName = prefs.userName
     val ctx = LocalContext.current
     val muted by VoiceHub.muted.collectAsState()
     val speaker by VoiceHub.speaker.collectAsState()
     val stats by VoiceHub.stats.collectAsState()
     val seconds by VoiceHub.callSeconds.collectAsState()
     val client = VoiceHub.client
-    val ringAlpha by animateFloatAsState(if (stats.peerSpeaking || stats.speaking) 1f else 0.15f, label = "ring")
 
     Column(
-        Modifier.fillMaxSize().background(Navy).padding(32.dp),
+        Modifier.fillMaxSize().background(Navy).padding(horizontal = 20.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-            Spacer(Modifier.height(16.dp))
-            Box(
-                Modifier.size(96.dp).border(BorderStroke(4.dp, Teal.copy(alpha = ringAlpha)), CircleShape).padding(8.dp).clip(CircleShape).background(Panel),
-                contentAlignment = Alignment.Center,
-            ) { Text(room.name.take(1).uppercase(), fontSize = 40.sp) }
-            Spacer(Modifier.height(14.dp))
-            Text(room.name, fontSize = 28.sp)
-            Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Muted, fontSize = 18.sp)
-            if (muted) {
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.call_muted_label), color = Danger)
-            }
-            Spacer(Modifier.height(18.dp))
-            Text(stringResource(R.string.room_members), color = Muted)
-            Spacer(Modifier.height(6.dp))
-            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Text(room.name, fontSize = 26.sp)
+            Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Muted, fontSize = 16.sp)
+            if (muted) Text(stringResource(R.string.call_muted_label), color = Danger)
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PersonRow(myName, null, true, prefs, stats.speaking && !muted)
                 for (m in room.members) {
-                    val me = m.equals(myName, ignoreCase = true)
-                    Text(if (me) "$m (${stringResource(R.string.room_you)})" else m, fontSize = 20.sp, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(4.dp))
+                    if (m.equals(myName, ignoreCase = true)) continue
+                    val slot = room.slots[m]
+                    PersonRow(m, slot, false, prefs, slot != null && slot in stats.talking)
                 }
                 if (room.members.size <= 1) {
-                    Text(stringResource(R.string.overlay_alone), color = Muted)
+                    Text(stringResource(R.string.overlay_alone), color = Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
             }
         }
+        Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = { VoiceHub.setMuted(!muted) }, modifier = Modifier.weight(1f).height(52.dp)) {

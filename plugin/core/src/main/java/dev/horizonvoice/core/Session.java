@@ -21,6 +21,9 @@ final class Session {
     volatile Room room;
     /** This phone's number inside its room (0..63); other phones tell speakers apart by it. */
     volatile int slot;
+    /** Wrong group passwords typed on this connection: count and when the current minute started. */
+    int passFails;
+    long passFailSince;
 
     // replay window (64 packets)
     private long highest = -1;

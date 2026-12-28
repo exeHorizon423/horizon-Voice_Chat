@@ -41,7 +41,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -96,7 +100,7 @@ fun MainScreen(prefs: Prefs, onChangeServer: () -> Unit) {
         }
         val call = st.call
         val room = st.room
-        if (room != null) RoomScreen(room, prefs.userName) else if (call != null) CallScreen(call)
+        if (room != null) RoomScreen(room, prefs) else if (call != null) CallScreen(call, prefs)
     }
 }
 
@@ -138,6 +142,8 @@ private fun HomeTab(prefs: Prefs, st: ClientState, onChangeServer: () -> Unit) {
             Text(stringResource(R.string.home_hint_game), color = Muted, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(20.dp))
+        IconCard(prefs)
+        Spacer(Modifier.height(12.dp))
         DiagnosticsCard()
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onChangeServer) { Text(stringResource(R.string.home_change_server)) }
@@ -257,7 +263,7 @@ private fun FriendsTab(st: ClientState) {
 }
 
 @Composable
-fun CallScreen(call: CallInfo) {
+fun CallScreen(call: CallInfo, prefs: Prefs) {
     val ctx = LocalContext.current
     val muted by VoiceHub.muted.collectAsState()
     val speaker by VoiceHub.speaker.collectAsState()
@@ -271,6 +277,16 @@ fun CallScreen(call: CallInfo) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
+        if (call.state == "active") {
+            // A real call: you on top, the other person below.
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Muted, fontSize = 18.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                if (muted) Text(stringResource(R.string.call_muted_label), color = Danger, modifier = Modifier.align(Alignment.CenterHorizontally))
+                PersonRow(prefs.userName, null, true, prefs, stats.speaking && !muted)
+                PersonRow(call.peer, 255, false, prefs, stats.peerSpeaking || 255 in stats.talking)
+            }
+            Spacer(Modifier.height(16.dp))
+        } else {
         Spacer(Modifier.height(32.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
@@ -283,18 +299,11 @@ fun CallScreen(call: CallInfo) {
             Text(call.peer, fontSize = 30.sp)
             Spacer(Modifier.height(6.dp))
             Text(
-                when (call.state) {
-                    "ringing_in" -> stringResource(R.string.call_incoming)
-                    "ringing_out" -> stringResource(R.string.call_calling)
-                    else -> "%02d:%02d".format(seconds / 60, seconds % 60)
-                },
+                if (call.state == "ringing_in") stringResource(R.string.call_incoming) else stringResource(R.string.call_calling),
                 color = Muted,
                 fontSize = 18.sp,
             )
-            if (call.state == "active" && muted) {
-                Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.call_muted_label), color = Danger)
-            }
+        }
         }
         when (call.state) {
             "ringing_in" -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
@@ -331,6 +340,45 @@ fun CallScreen(call: CallInfo) {
                     colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                 ) { Text(stringResource(if (call.state == "active") R.string.call_hangup else R.string.call_cancel)) }
+            }
+        }
+    }
+}
+
+/** Choose a picture for the floating icon, or go back to the microphone. */
+@Composable
+private fun IconCard(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var path by remember { mutableStateOf(prefs.iconPath) }
+    var failed by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            failed = !saveCustomIcon(ctx, uri, prefs)
+            path = prefs.iconPath
+        }
+    }
+    val bmp = remember(path) { loadCircleIcon(path) }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.icon_title), fontSize = 17.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(56.dp).clip(CircleShape).background(Navy), contentAlignment = Alignment.Center) {
+                    if (bmp != null) {
+                        androidx.compose.foundation.Image(bmp.asImageBitmap(), null, Modifier.size(56.dp))
+                    } else {
+                        Icon(Icons.Filled.Call, null, tint = Color.White)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.icon_hint), color = Muted, fontSize = 13.sp)
+                    if (failed) Text(stringResource(R.string.icon_failed), color = Danger, fontSize = 13.sp)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { picker.launch("image/*") }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.icon_choose)) }
+                OutlinedButton(enabled = path.isNotEmpty(), onClick = { resetCustomIcon(prefs); path = "" }, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.icon_reset))
+                }
             }
         }
     }

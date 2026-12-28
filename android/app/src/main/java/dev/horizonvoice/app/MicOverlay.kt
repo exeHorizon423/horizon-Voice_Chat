@@ -37,6 +37,7 @@ class MicOverlay(context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val prefs = Prefs(context)
     private var view: ImageView? = null
+    private var shownIcon: String? = null
     private var wm: WindowManager? = null
     private var params: WindowManager.LayoutParams? = null
     private var sizePx = 0
@@ -86,6 +87,7 @@ class MicOverlay(context: Context) {
                 wm = manager
                 params = lp
                 view = v
+                shownIcon = null
                 VoiceHub.diag.value = VoiceHub.diag.value.copy(overlayShown = true)
                 update()
                 main.postDelayed(poll, 500)
@@ -169,6 +171,26 @@ class MicOverlay(context: Context) {
         v.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(color)
+        }
+        applyIcon(v)
+    }
+
+    /** Default microphone, or the player's own picture inside a ring that shows the status colour. */
+    private fun applyIcon(v: ImageView) {
+        val path = prefs.iconPath
+        if (path == shownIcon) return
+        shownIcon = path
+        val bmp = loadCircleIcon(path)
+        if (bmp != null) {
+            v.clearColorFilter()
+            v.setImageBitmap(bmp)
+            val ring = dp(3)
+            v.setPadding(ring, ring, ring, ring)
+        } else {
+            v.setImageResource(R.drawable.ic_stat_voice)
+            v.setColorFilter(Color.WHITE)
+            val pad = sizePx / 4
+            v.setPadding(pad, pad, pad, pad)
         }
     }
 

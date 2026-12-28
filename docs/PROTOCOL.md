@@ -121,3 +121,12 @@ Server to phone:
 
 A phone is in at most one of: a 1:1 call, or a group room (`busy` otherwise). Joining a room needs no ringing:
 everyone in the room hears everyone else.
+
+## v0.3 additions
+
+- `group_create` accepts an optional `password` (max 32 chars). Passwords are stored salted and hashed (`saltHex:hashHex`) and never sent back. `group_state` items carry `locked`.
+- `group_list` (client) → `group_directory` `{groups:[{id,name,owner,count,locked,live}]}`: every group on the server.
+- `group_enter {id,password}`: join a group as a member. A locked group needs the right password; 5 wrong tries per connection per minute, then "Too many wrong passwords". Answered with `group_result`, then `group_state`.
+- `group_set_password {id,password}`: owner only; an empty password removes it.
+- `room_state` carries `slots:[{name,slot}]`, the speaker number each person has in kind-2 voice packets. The phone uses it for a per-person mute and volume (`set_speaker(slot, muted, gain)` in the engine, 0..2). Slot 255 is the other side of a 1:1 call.
+- Engine stats add `talking:[slot,...]`: speakers heard in the last 400 ms.

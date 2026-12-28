@@ -126,7 +126,12 @@ impl Engine {
         let socket = Arc::new(socket);
         let cipher = Arc::new(Cipher::new(key, session));
 
-        *lock(&self.shared.playback) = Mixer::new()?;
+        {
+            let mut fresh = Mixer::new()?;
+            let mut slot = lock(&self.shared.playback);
+            fresh.restore_controls(slot.controls()); // the listener's mute/volume choices survive a restart
+            *slot = fresh;
+        }
         self.shared.last_server_ms.store(0, Ordering::Relaxed);
         self.shared.counter.store(0, Ordering::Relaxed);
         self.shared.loss_milli.store(0, Ordering::Relaxed);
@@ -185,6 +190,12 @@ impl Engine {
     }
 
     /// One 20 ms microphone frame (960 samples). Encodes and sends it when someone is speaking.
+    /// Mute one player or set how loud they are (gain 1.0 = normal) for this listener only.
+    /// `slot` is the speaker number from `room_state`, or 255 for the other side of a 1:1 call.
+    pub fn set_speaker(&self, slot: u8, muted: bool, gain: f32) {
+        lock(&self.shared.playback).set_speaker(slot, muted, gain);
+    }
+
     pub fn push_capture(&self, pcm: &[i16]) {
         let s = &self.shared;
         if !s.running.load(Ordering::Relaxed)
@@ -221,11 +232,12 @@ impl Engine {
     pub fn stats_json(&self) -> String {
         let s = &self.shared;
         format!(
-            "{{\"loss\":{:.3},\"rtt_ms\":0,\"speaking\":{},\"peer_speaking\":{},\"udp_ok\":{}}}",
+            "{{\"loss\":{:.3},\"rtt_ms\":0,\"speaking\":{},\"peer_speaking\":{},\"udp_ok\":{},\"talking\":{:?}}}",
             s.loss_milli.load(Ordering::Relaxed) as f64 / 1000.0,
             s.speaking.load(Ordering::Relaxed),
             s.peer_speaking.load(Ordering::Relaxed),
-            s.udp_ok()
+            s.udp_ok(),
+            lock(&s.playback).talking(s.now_ms())
         )
     }
 }

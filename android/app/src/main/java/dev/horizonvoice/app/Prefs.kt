@@ -33,6 +33,11 @@ class Prefs(context: Context) {
         get() = p.getString("user", "") ?: ""
         set(v) = p.edit().putString("user", v).apply()
 
+    /** What this listener chose per player: mute and volume (1.0 = normal), keyed by lower-case name. */
+    var playerPrefsJson: String
+        get() = p.getString("player_prefs", "{}") ?: "{}"
+        set(v) = p.edit().putString("player_prefs", v).apply()
+
     /** BCP-47 tag of the language picked on the first screen, for text shown outside the activity. */
     var languageTag: String
         get() = p.getString("language_tag", "") ?: ""
@@ -46,6 +51,11 @@ class Prefs(context: Context) {
     var overlayY: Int
         get() = p.getInt("overlay_y", -1)
         set(v) = p.edit().putInt("overlay_y", v).apply()
+
+    /** Custom floating icon (a small PNG in app storage); empty = the default microphone. */
+    var iconPath: String
+        get() = p.getString("icon_path", "") ?: ""
+        set(v) = p.edit().putString("icon_path", v).apply()
 
     val hasServer: Boolean get() = host.isNotBlank() && userName.isNotBlank()
 

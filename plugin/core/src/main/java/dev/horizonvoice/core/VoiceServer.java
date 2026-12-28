@@ -313,6 +313,15 @@ public final class VoiceServer {
             case "group_create":
                 groupCreate(s, msg);
                 break;
+            case "group_list":
+                s.conn.send(groupDirectory());
+                break;
+            case "group_enter":
+                groupEnter(s, Json.str(msg, "id"), Json.str(msg, "password"));
+                break;
+            case "group_set_password":
+                groupSetPassword(s, Json.str(msg, "id"), Json.str(msg, "password"));
+                break;
             case "group_add":
                 groupAdd(s, Json.str(msg, "id"), Json.str(msg, "name"));
                 break;
@@ -699,6 +708,7 @@ public final class VoiceServer {
         String owner; // key
         final Set<String> members = new java.util.LinkedHashSet<>(); // keys
         Session.Room room; // live voice room, null when nobody is in it
+        String pass; // "saltHex:sha256Hex" or null when anyone may enter
 
         Group(String id, String name, String owner) {
             this.id = id;
@@ -753,7 +763,7 @@ public final class VoiceServer {
                     live.add(r.name);
                 }
             }
-            list.add(obj("id", g.id, "name", g.name, "owner", disp(g.owner), "members", ms, "live", live));
+            list.add(obj("id", g.id, "name", g.name, "owner", disp(g.owner), "members", ms, "live", live, "locked", g.pass != null));
         }
         return obj("t", "group_state", "groups", list);
     }
@@ -788,6 +798,151 @@ public final class VoiceServer {
         return g;
     }
 
+    // ---- passwords and the public directory
+
+    static final int MAX_PASSWORD = 32;
+    static final int MAX_PASS_FAILS = 5;
+    static final long PASS_WINDOW_MS = 60_000;
+
+    /** Trimmed password, "" for none, or null when it is too long or has control characters. */
+    private static String cleanPassword(String p) {
+        if (p == null) {
+            return "";
+        }
+        if (p.length() > MAX_PASSWORD) {
+            return null;
+        }
+        for (int i = 0; i < p.length(); i++) {
+            if (p.charAt(i) < 0x20 || p.charAt(i) == 0x7f) {
+                return null;
+            }
+        }
+        return p;
+    }
+
+    private static String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) {
+            sb.append(String.format("%02x", x & 0xff));
+        }
+        return sb.toString();
+    }
+
+    private static byte[] unhex(String h) {
+        byte[] out = new byte[h.length() / 2];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);
+        }
+        return out;
+    }
+
+    private static byte[] saltedHash(byte[] salt, String pw) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            md.update(salt);
+            return md.digest(pw.getBytes(StandardCharsets.UTF_8));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String hashPassword(String pw) {
+        byte[] salt = new byte[16];
+        RANDOM.nextBytes(salt);
+        return hex(salt) + ":" + hex(saltedHash(salt, pw));
+    }
+
+    private static boolean passwordMatches(String stored, String pw) {
+        String[] p = stored.split(":");
+        if (p.length != 2 || pw == null) {
+            return false;
+        }
+        return java.security.MessageDigest.isEqual(unhex(p[1]), saltedHash(unhex(p[0]), pw));
+    }
+
+    /** Every group on the server (name, owner, size, whether it has a password), so players can find and join. */
+    private Map<String, Object> groupDirectory() {
+        List<Group> all;
+        synchronized (lock) {
+            all = new ArrayList<>(groups.values());
+        }
+        all.sort(Comparator.comparing((Group g) -> g.name.toLowerCase(Locale.ROOT)));
+        List<Object> list = new ArrayList<>();
+        synchronized (lock) {
+            for (Group g : all) {
+                if (list.size() >= 100) {
+                    break;
+                }
+                list.add(obj("id", g.id, "name", g.name, "owner", disp(g.owner), "count", (long) g.members.size(),
+                        "locked", g.pass != null, "live", (long) (g.room == null ? 0 : g.room.members.size())));
+            }
+        }
+        return obj("t", "group_directory", "groups", list);
+    }
+
+    private void groupEnter(Session s, String id, String password) {
+        synchronized (lock) {
+            Group g = id == null ? null : groups.get(id);
+            if (g == null) {
+                groupResult(s, id, false, "No such group");
+                return;
+            }
+            if (g.members.contains(s.key)) {
+                groupResult(s, id, true, "You are already in this group");
+                s.conn.send(groupState(s.key));
+                return;
+            }
+            if (g.pass != null) {
+                long now = System.currentTimeMillis();
+                if (now - s.passFailSince > PASS_WINDOW_MS) {
+                    s.passFailSince = now;
+                    s.passFails = 0;
+                }
+                if (s.passFails >= MAX_PASS_FAILS) {
+                    groupResult(s, id, false, "Too many wrong passwords. Wait a minute and try again");
+                    return;
+                }
+                if (!passwordMatches(g.pass, password == null ? "" : password)) {
+                    s.passFails++;
+                    groupResult(s, id, false, "Wrong password");
+                    return;
+                }
+            }
+            if (g.members.size() >= MAX_GROUP_MEMBERS) {
+                groupResult(s, id, false, "Group is full");
+                return;
+            }
+            if (groupsOf(s.key) >= MAX_GROUPS_PER_PLAYER) {
+                groupResult(s, id, false, "You are in too many groups");
+                return;
+            }
+            g.members.add(s.key);
+            saveGroups();
+            groupResult(s, id, true, "Joined " + g.name);
+            pushGroupState(g.members);
+        }
+    }
+
+    private void groupSetPassword(Session s, String id, String password) {
+        String pw = cleanPassword(password);
+        synchronized (lock) {
+            Group g = memberGroup(s, id);
+            if (g == null) {
+                return;
+            }
+            if (!g.owner.equals(s.key)) {
+                groupResult(s, id, false, "Only the group owner can change the password");
+            } else if (pw == null) {
+                groupResult(s, id, false, "That password is not allowed");
+            } else {
+                g.pass = pw.isEmpty() ? null : hashPassword(pw);
+                saveGroups();
+                groupResult(s, id, true, pw.isEmpty() ? "Password removed" : "Password set");
+                pushGroupState(g.members);
+            }
+        }
+    }
+
     private void groupCreate(Session s, Map<String, Object> msg) {
         String name = cleanGroupName(Json.str(msg, "name"));
         if (name == null) {
@@ -813,6 +968,12 @@ public final class VoiceServer {
                 id = Integer.toHexString(RANDOM.nextInt(0x10000000) | 0x10000000);
             } while (groups.containsKey(id));
             Group g = new Group(id, name, s.key);
+            String pw = cleanPassword(Json.str(msg, "password"));
+            if (pw == null) {
+                groupResult(s, null, false, "That password is not allowed");
+                return;
+            }
+            g.pass = pw.isEmpty() ? null : hashPassword(pw);
             g.members.add(s.key);
             int skipped = 0;
             for (String w : wanted) {
@@ -982,8 +1143,12 @@ public final class VoiceServer {
         for (Session m : g.room.members) {
             names.add(m.name);
         }
+        List<Object> slots = new ArrayList<>();
         for (Session m : g.room.members) {
-            m.conn.send(obj("t", "room_state", "id", g.id, "name", g.name, "members", names));
+            slots.add(obj("name", m.name, "slot", (long) m.slot));
+        }
+        for (Session m : g.room.members) {
+            m.conn.send(obj("t", "room_state", "id", g.id, "name", g.name, "members", names, "slots", slots));
         }
     }
 
@@ -1017,10 +1182,13 @@ public final class VoiceServer {
             try {
                 for (String line : Files.readAllLines(f, StandardCharsets.UTF_8)) {
                     String[] parts = line.split("\t", -1);
-                    if (parts.length != 4 || parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) {
+                    if (parts.length < 4 || parts.length > 5 || parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) {
                         continue;
                     }
                     Group g = new Group(parts[0], parts[1], key(parts[2]));
+                    if (parts.length == 5 && parts[4].matches("[0-9a-f]{32}:[0-9a-f]{64}")) {
+                        g.pass = parts[4];
+                    }
                     display.put(key(parts[2]), parts[2]);
                     for (String m : parts[3].split(",")) {
                         if (!m.isEmpty()) {
@@ -1058,7 +1226,8 @@ public final class VoiceServer {
                     }
                     ms.append(disp(m));
                 }
-                sb.append(g.id).append('\t').append(g.name).append('\t').append(disp(g.owner)).append('\t').append(ms).append('\n');
+                sb.append(g.id).append('\t').append(g.name).append('\t').append(disp(g.owner)).append('\t').append(ms)
+                        .append('\t').append(g.pass == null ? "" : g.pass).append('\n');
             }
             Path parent = f.toAbsolutePath().getParent();
             if (parent != null) {

@@ -150,7 +150,9 @@ class VoiceService : Service() {
     }
 
     private suspend fun watchCalls() {
+        VoiceHub.loadPlayerPrefs(Prefs(this))
         VoiceHub.state.collect { st ->
+            VoiceHub.applySpeakers()
             val active = st.call?.state == "active" || st.room != null
             if (active != inCall) {
                 inCall = active
@@ -170,7 +172,10 @@ class VoiceService : Service() {
             if (h == 0L) continue
             try {
                 val j = JSONObject(NativeCore.nativeStats(h))
-                VoiceHub.stats.value = VoiceStats(j.optDouble("loss", 0.0), j.optBoolean("speaking"), j.optBoolean("peer_speaking"), j.optBoolean("udp_ok"))
+                VoiceHub.stats.value = VoiceStats(
+                    j.optDouble("loss", 0.0), j.optBoolean("speaking"), j.optBoolean("peer_speaking"), j.optBoolean("udp_ok"),
+                    j.optJSONArray("talking")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: emptySet(),
+                )
             } catch (_: Exception) {
             }
             if (inCall && ++tick % 2 == 0) VoiceHub.callSeconds.value = VoiceHub.callSeconds.value + 1

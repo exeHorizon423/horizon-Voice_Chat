@@ -203,8 +203,12 @@ fn real_server_login_calls_groups_and_voice() {
     for p in [&mut bob, &mut carol] {
         p.ctl.send(json!({"t":"group_join","id":id}));
     }
+    let mut carol_room = Value::Null;
     for p in [&mut alice, &mut bob, &mut carol] {
-        p.ctl.expect("room_state", |m| m["members"].as_array().map_or(0, |a| a.len()) == 3);
+        let rs = p.ctl.expect("room_state", |m| m["members"].as_array().map_or(0, |a| a.len()) == 3);
+        if p.name == "Carol" {
+            carol_room = rs;
+        }
         p.engine.set_in_call(true);
     }
     println!("ok: group created, ring delivered, three phones in the room");
@@ -222,6 +226,22 @@ fn real_server_login_calls_groups_and_voice() {
     assert!(h[0] > HEARD, "group: Carol heard nobody when two spoke: {h:?}");
     println!("ok: two voices at once are mixed");
 
+    // Carol mutes Alice only for herself: Bob is still heard, Alice is not, and unmuting brings her back.
+    let alice_slot = carol_room["slots"]
+        .as_array()
+        .and_then(|a| a.iter().find(|e| e["name"] == "Alice"))
+        .and_then(|e| e["slot"].as_u64())
+        .expect("room_state lists Alice's slot") as u8;
+    carol.engine.set_speaker(alice_slot, true, 1.0);
+    let h = talk(&mut [&mut alice], &[&carol], 1500);
+    assert!(h[0] < HEARD, "Carol still hears Alice after muting her: {h:?}");
+    let h = talk(&mut [&mut bob], &[&carol], 1500);
+    assert!(h[0] > HEARD, "Carol stopped hearing Bob when she muted Alice: {h:?}");
+    carol.engine.set_speaker(alice_slot, false, 1.0);
+    let h = talk(&mut [&mut alice], &[&carol], 1500);
+    assert!(h[0] > HEARD, "Carol did not hear Alice again after unmuting: {h:?}");
+    println!("ok: muting one person affects only that person");
+
     for p in [&mut alice, &mut bob, &mut carol] {
         p.ctl.send(json!({"t":"group_call_leave"}));
         p.ctl.expect("room_left", |_| true);
@@ -230,4 +250,24 @@ fn real_server_login_calls_groups_and_voice() {
     alice.ctl.send(json!({"t":"group_delete","id":id}));
     assert_eq!(alice.ctl.expect("group_result", |_| true)["ok"], true);
     println!("ok: everyone left, group deleted");
+
+    // ---- group password
+    alice.ctl.send(json!({"t":"group_create","name":"Secret","members":[],"password":"s3cret"}));
+    let r = alice.ctl.expect("group_result", |_| true);
+    assert_eq!(r["ok"], true, "{r}");
+    let sid = r["id"].as_str().unwrap().to_string();
+    bob.ctl.send(json!({"t":"group_list"}));
+    let dir = bob.ctl.expect("group_directory", |m| m["groups"].to_string().contains("Secret"));
+    let entry = dir["groups"].as_array().unwrap().iter().find(|g| g["name"] == "Secret").unwrap().clone();
+    assert_eq!(entry["locked"], true, "{entry}");
+    bob.ctl.send(json!({"t":"group_enter","id":sid,"password":"wrong"}));
+    let r = bob.ctl.expect("group_result", |_| true);
+    assert_eq!(r["ok"], false, "wrong password let Bob in: {r}");
+    bob.ctl.send(json!({"t":"group_enter","id":sid,"password":"s3cret"}));
+    let r = bob.ctl.expect("group_result", |_| true);
+    assert_eq!(r["ok"], true, "right password refused: {r}");
+    bob.ctl.expect("group_state", |m| m["groups"].to_string().contains("Secret"));
+    alice.ctl.send(json!({"t":"group_delete","id":sid}));
+    assert_eq!(alice.ctl.expect("group_result", |_| true)["ok"], true);
+    println!("ok: password group refuses a wrong password and accepts the right one");
 }
