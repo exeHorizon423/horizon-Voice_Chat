@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <b>Works with Minecraft Rust Edition <u>and</u> Java Edition.</b> The only condition: you can join a <b>Paper 26.3</b> server.
+</p>
+
+<p align="center">
   <b>Talk to your friends from a phone app while you play Minecraft.<br>No proximity. No background noise. Just voices.</b>
 </p>
 
@@ -54,7 +58,7 @@ Horizon Voice Chat has **two parts**:
 
 ## Works with which launcher?
 
-Built for **Minecraft Rust Edition and the Horizon Launcher**, and it works with **other launchers too**.
+Works with **Minecraft Rust Edition (Horizon Launcher)** and **Java Edition**, with any launcher. The only condition is that you can join a **Paper 26.3** server.
 
 The voice app is a **separate Android app**. It does not open, change or read the game, and it never touches the game files. It only talks to the **plugin on your Paper server**. So it does not matter which launcher you use to play:
 
