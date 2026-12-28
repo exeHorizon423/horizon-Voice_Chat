@@ -52,6 +52,22 @@ Horizon Voice Chat has **two parts**:
 - 🎮 **Game sound keeps playing** during calls.
 - 🌐 **English, Hindi and Bengali.**
 
+## Works with which launcher?
+
+Built for **Minecraft Rust Edition and the Horizon Launcher**, and it works with **other launchers too**.
+
+The voice app is a **separate Android app**. It does not open, change or read the game, and it never touches the game files. It only talks to the **plugin on your Paper server**. So it does not matter which launcher you use to play:
+
+| Launcher | Works? |
+|---|---|
+| **Horizon Launcher** (Minecraft Rust Edition) | Yes, the main target |
+| Other Rust Edition launchers (for example Vault Launcher) | Yes |
+| Other Java launchers (for example PojavLauncher, Zalith Launcher, Mojo Launcher, the official launcher) | Yes, as long as they can join your server |
+
+What matters is only that you join **your Paper 26.3 server** with the **same username that is on the whitelist** and that you type that same name in the voice app. The game can run on the same phone, or on a PC while the voice app runs on the phone.
+
+> Built and tested with the Horizon Launcher setup. The other launchers work for the reason above, but they have not each been tested one by one.
+
 ## Install the plugin (server)
 
 **1. Upload the jar.** Copy `HorizonVoice-0.3.0.jar` into the server's `plugins` folder and start the server once. It creates `plugins/HorizonVoice/config.yml`.
@@ -131,7 +147,7 @@ Many hosts need you to add an extra *allocation* or *port* first, then use that 
 
 ## Copyright and licence
 
-Copyright © 2026 **exeHorizon423**. All rights reserved. Main developer: [exeHorizon423](https://github.com/exeHorizon423/horizon-voice).
+Copyright © 2026 **exeHorizon423**. All rights reserved. Main developer: [exeHorizon423](https://github.com/exeHorizon423/horizon-Voice_Chat).
 
 Free to **use** the official app and plugin. The code is public to **read**. It is **not open source**: recompiling, modifying or redistributing needs credit with the URL above and a statement that it was done without the developer's permission, or it is copyright infringement. Full terms in [LICENSE](LICENSE).
 
