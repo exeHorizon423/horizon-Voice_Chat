@@ -65,10 +65,9 @@ class MicOverlay(context: Context) {
                 val manager = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
                 sizePx = dp(48)
                 val v = ImageView(ctx).apply {
-                    setImageResource(R.drawable.ic_stat_voice)
-                    setColorFilter(Color.WHITE)
-                    val pad = sizePx / 4
-                    setPadding(pad, pad, pad, pad)
+                    appLogoCircle(ctx)?.let { setImageBitmap(it) } ?: setImageResource(R.drawable.ic_stat_voice)
+                    val ring = dp(3)
+                    setPadding(ring, ring, ring, ring)
                 }
                 val lp = WindowManager.LayoutParams(
                     sizePx, sizePx, overlayType(),
@@ -180,7 +179,7 @@ class MicOverlay(context: Context) {
         val path = prefs.iconPath
         if (path == shownIcon) return
         shownIcon = path
-        val bmp = loadCircleIcon(path)
+        val bmp = loadCircleIcon(path) ?: appLogoCircle(ctx)
         if (bmp != null) {
             v.clearColorFilter()
             v.setImageBitmap(bmp)

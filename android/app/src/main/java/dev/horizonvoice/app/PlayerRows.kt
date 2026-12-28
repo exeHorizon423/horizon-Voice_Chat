@@ -63,7 +63,21 @@ fun resetCustomIcon(prefs: Prefs) {
 fun loadCircleIcon(path: String): Bitmap? {
     if (path.isEmpty()) return null
     return try {
-        val src = BitmapFactory.decodeFile(path) ?: return null
+        circleCrop(BitmapFactory.decodeFile(path) ?: return null)
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+/** The app's own logo as a circle: the default floating icon. */
+fun appLogoCircle(ctx: Context): Bitmap? = try {
+    circleCrop(BitmapFactory.decodeResource(ctx.resources, R.drawable.app_logo))
+} catch (_: Throwable) {
+    null
+}
+
+private fun circleCrop(src: Bitmap): Bitmap? {
+    return try {
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)

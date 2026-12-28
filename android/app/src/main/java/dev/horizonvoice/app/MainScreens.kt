@@ -366,7 +366,7 @@ private fun IconCard(prefs: Prefs) {
                     if (bmp != null) {
                         androidx.compose.foundation.Image(bmp.asImageBitmap(), null, Modifier.size(56.dp))
                     } else {
-                        Icon(Icons.Filled.Call, null, tint = Color.White)
+                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.app_logo), null, Modifier.size(56.dp))
                     }
                 }
                 Column(Modifier.weight(1f)) {

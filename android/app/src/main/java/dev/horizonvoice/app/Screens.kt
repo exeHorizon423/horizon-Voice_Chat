@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,9 +85,9 @@ fun IntroScreen(short: Boolean, onDone: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(
-                painter = painterResource(R.drawable.ic_logo),
+                painter = painterResource(R.drawable.app_logo),
                 contentDescription = null,
-                modifier = Modifier.size(120.dp).scale(scale.value).alpha(alpha.value),
+                modifier = Modifier.size(120.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).scale(scale.value).alpha(alpha.value),
             )
             Spacer(Modifier.height(24.dp))
             val transition = rememberInfiniteTransition(label = "wave")
