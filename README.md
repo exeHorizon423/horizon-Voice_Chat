@@ -120,11 +120,11 @@ Minecraft Java 26.3 in Rust, on a phone or tablet. These are open-source project
 
 > ✅ **Tested on two real phones, and it works well on both.** These launchers are third-party projects; we are not affiliated with them.
 
-### Bedrock Edition launchers do not work
+### Bedrock Edition
 
-**Bedrock Edition launchers (for example BlockLauncher) do not work** with Horizon Voice Chat. Bedrock players cannot join a Java Paper server on their own, and this app is made for Java and Rust Edition players.
-
-To let Bedrock players into a Paper server at all, the server needs **[GeyserMC](https://geysermc.org)** (usually with Floodgate). That is a separate project and a separate setup. Horizon Voice Chat is **not built or tested for Bedrock**, and Bedrock names that come through Geyser or Floodgate can differ from the whitelist name, so voice login may fail.
+> **Bedrock is not supported and has not been tested.** There is no guarantee that Horizon Voice Chat works on Bedrock.
+>
+> If you still want to try it: install the app on your phone, join your Paper server with the help of **[GeyserMC](https://geysermc.org)** (a separate project, usually with Floodgate), and test it yourself. Names that come through Geyser or Floodgate can differ from the whitelist name, so voice login may fail. Do this **at your own risk**.
 
 ## Install the plugin (server)
 
