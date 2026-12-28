@@ -40,7 +40,7 @@ Horizon Voice Chat has **two parts**:
 | Part | Runs on | Job |
 |---|---|---|
 | **Android app** | Each player's phone | Captures your voice, cleans it, plays everyone else's voice, shows a floating icon over the game. |
-| **Paper plugin** | Your Minecraft server | Checks the whitelist, handles friends, calls and groups, and relays voice. It never decodes or stores audio. |
+| **Paper plugin** | Your Minecraft server | Checks the player's name, handles friends, calls and groups, and relays voice. It never decodes or stores audio. |
 
 ## Features
 
@@ -52,7 +52,7 @@ Horizon Voice Chat has **two parts**:
 - 🔇 **Mute any person** and set their **volume from 0% to 200%**, just for you. It is remembered.
 - 🎈 **Floating icon** over the game: green connected, red not connected, amber connecting, grey muted. Tap for the call panel. Use your **own picture** if you like.
 - 🎙️ **Voice-focused audio:** noise suppression, a speech gate, automatic gain and Opus. This reduces background noise, but we do **not** guarantee that all background noise is removed. Some may still come through.
-- 🔐 **Encrypted voice** and **whitelist-only** login.
+- 🔐 **Encrypted voice.** Works on **premium and cracked (offline-mode) servers**, with the **whitelist on or off**.
 - 🎮 **Game sound keeps playing** during calls.
 - 🌐 **English, Hindi and Bengali.**
 
@@ -70,7 +70,7 @@ What helps most:
 
 Works with **Minecraft Rust Edition (Horizon Launcher)** and **Java Edition**, with any launcher. The only condition is that you can join a **Paper 26.3** server.
 
-The voice app is a **separate Android app**. It does not open, change or read the game. It only talks to the **plugin on your Paper server**, so it does not matter which launcher you play with. What matters: you join **your Paper 26.3 server** with the **same username that is on the whitelist**, and you type that same name in the voice app. The game can run on the same phone, or on a PC while the voice app runs on the phone.
+The voice app is a **separate Android app**. It does not open, change or read the game. It only talks to the **plugin on your Paper server**, so it does not matter which launcher you play with. What matters: you join **your Paper 26.3 server** with the **same username**, and you type that same name in the voice app. The game can run on the same phone, or on a PC while the voice app runs on the phone.
 
 **Rust Edition launchers**
 
@@ -124,7 +124,24 @@ Minecraft Java 26.3 in Rust, on a phone or tablet. These are open-source project
 
 > **Bedrock is not supported and has not been tested.** There is no guarantee that Horizon Voice Chat works on Bedrock.
 >
-> If you still want to try it: install the app on your phone, join your Paper server with the help of **[GeyserMC](https://geysermc.org)** (a separate project, usually with Floodgate), and test it yourself. Names that come through Geyser or Floodgate can differ from the whitelist name, so voice login may fail. Do this **at your own risk**.
+> If you still want to try it: install the app on your phone, join your Paper server with the help of **[GeyserMC](https://geysermc.org)** (a separate project, usually with Floodgate), and test it yourself. Names that come through Geyser or Floodgate can differ from the name the server knows, so voice login may fail. Do this **at your own risk**.
+
+## What the server needs
+
+Only these things have to be in place:
+
+| Needed | Details |
+|---|---|
+| **Paper 26.3** | The plugin runs on Paper. |
+| **A TCP port** | Open on the host. Used for login, friends, calls and groups. |
+| **A UDP port** | Open on the host. Used for the voice. Can be a different number from the TCP port. |
+| **The player's name** | The name typed in the app must be a name the server knows (see below). |
+
+**You do NOT need:**
+- a **premium** server: **cracked (offline-mode) servers work too**.
+- the **whitelist**: it does **not** have to be turned on.
+
+**How the name check works.** The app sends the player name and the plugin looks it up. If the whitelist is **on**, the name must be on the whitelist. If the whitelist is **off**, the name must belong to a player who has **joined the server at least once** (or is online right now). The plugin only matches names. It does not check passwords or accounts.
 
 ## Install the plugin (server)
 
@@ -158,7 +175,7 @@ Many hosts need you to add an extra *allocation* or *port* first, then use that 
 
 **5. Restart and check.** Restart the server and run `/horizonvoice status`.
 
-**6. Whitelist your players.** Only whitelisted players can log in.
+**6. Names.** The voice app logs in with the player's name. The server must know that name (see [What the server needs](#what-the-server-needs)). You do **not** have to turn the whitelist on.
 
 ## Install the app (phone)
 
@@ -199,7 +216,7 @@ Many hosts need you to add an extra *allocation* or *port* first, then use that 
 |---|---|
 | *Cannot reach the server* | Check the IP and TCP port for typos; make sure the TCP port is open. |
 | Connected, but no voice | **Voice link (UDP)** is off: open the UDP port on the host. |
-| Not allowed to connect | Add the player to the whitelist. |
+| Not allowed to connect (`not_whitelisted`) | The server does not know that name. Check the spelling. With the whitelist on, add the player to it. With the whitelist off, the player must have joined the server at least once. |
 | Icon does not show | Allow *Display over other apps* in Android settings. |
 | App stops while gaming | Set the app's battery to *Unrestricted*. |
 
