@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+base.archivesName.set("HorizonVoiceChat")
+
 android {
     namespace = "dev.horizonvoice.app"
     compileSdk = 35

@@ -5,7 +5,7 @@ crate in `../core`; this folder is the Kotlin UI and the background service.
 
 ## Get the APK
 Open the repository's **Actions** tab, pick the latest **android** run, and download the
-`HorizonVoice-debug-apk` artifact. Install the APK on the phone (allow "install unknown apps").
+`HorizonVoiceChat-APK` artifact. Install the APK on the phone (allow "install unknown apps").
 
 ## First start
 1. Choose a language (English, हिन्दी, বাংলা).

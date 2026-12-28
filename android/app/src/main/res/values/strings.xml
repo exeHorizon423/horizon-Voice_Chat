@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Horizon Voice</string>
+    <string name="app_name">Horizon Voice Chat</string>
     <string name="lang_title">Choose your language</string>
     <string name="lang_subtitle">You can change it later in the app.</string>
     <string name="next">Next</string>
