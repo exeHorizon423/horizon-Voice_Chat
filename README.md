@@ -56,6 +56,16 @@ Horizon Voice Chat has **two parts**:
 - 🎮 **Game sound keeps playing** during calls.
 - 🌐 **English, Hindi and Bengali.**
 
+## About background noise
+
+The app uses **noise suppression (RNNoise)** and a **speech gate** to remove as much background noise as it can. Sometimes a little **light background noise still comes through**. This is **not a bug in the app**: no noise filter can tell every sound from a voice, so we cannot promise that all noise is removed, only that we try as hard as we can.
+
+What helps most:
+- Use a **headset or earbuds with a microphone**, and keep it close to your mouth.
+- Play in a **quieter room**, away from fans, TVs and other voices.
+- Do not use the **phone speaker** while talking, because the microphone then picks up the other person's voice too.
+- Lower the other person's **volume slider** or **mute** them if they are the one making noise.
+
 ## Works with which launcher?
 
 Works with **Minecraft Rust Edition (Horizon Launcher)** and **Java Edition**, with any launcher. The only condition is that you can join a **Paper 26.3** server.
@@ -83,7 +93,7 @@ Minecraft Java 26.3 in Rust, on a phone or tablet. These are open-source project
 | Launcher | Link |
 |---|---|
 | Horizon Android | [github.com/saryu14-hyc/horizon-android](https://github.com/saryu14-hyc/horizon-android) |
-| Block launched  | [https://github.com/exeHorizon423/Block-lanucher](https://github.com/exeHorizon423/Block-lanucher) |
+| Block Launcher | [github.com/exeHorizon423/Block-lanucher](https://github.com/exeHorizon423/Block-lanucher) |
 | Horizon Android (MocLG) | [github.com/MocLG/horizon-android](https://github.com/MocLG/horizon-android) |
 | Starling (formerly Horizon Android) | [github.com/starling-client/starling](https://github.com/starling-client/starling) |
 | MC Rusted Android | [github.com/protactinumisiser/MC-Rusted-Android](https://github.com/protactinumisiser/MC-Rusted-Android) |
@@ -108,9 +118,13 @@ Minecraft Java 26.3 in Rust, on a phone or tablet. These are open-source project
 |---|---|
 | Official Minecraft Launcher | [minecraft.net/download](https://www.minecraft.net/download) |
 
-> **Honest note.** These should all work for the reason above, but only the Horizon Launcher has been tested so far. Not tested one by one: the rest. These are third-party projects; we are not affiliated with them.
->
-> **Not covered:** BlockLauncher and other **Bedrock Edition** launchers. They join Bedrock servers, not a Paper Java server, and player names can differ, so voice login may not match the whitelist. Not tested.
+> ✅ **Tested on two real phones, and it works well on both.** These launchers are third-party projects; we are not affiliated with them.
+
+### Bedrock Edition launchers do not work
+
+**Bedrock Edition launchers (for example BlockLauncher) do not work** with Horizon Voice Chat. Bedrock players cannot join a Java Paper server on their own, and this app is made for Java and Rust Edition players.
+
+To let Bedrock players into a Paper server at all, the server needs **[GeyserMC](https://geysermc.org)** (usually with Floodgate). That is a separate project and a separate setup. Horizon Voice Chat is **not built or tested for Bedrock**, and Bedrock names that come through Geyser or Floodgate can differ from the whitelist name, so voice login may fail.
 
 ## Install the plugin (server)
 
