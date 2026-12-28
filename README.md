@@ -1,3 +1,4 @@
+**[Horizon Voice Chat Install](https://github.com/exeHorizon423/horizon-Voice_Chat/releases/tag/Horizon_Voice_Chat)**
 <p align="center">
   <img src="docs/images/banner.png" alt="Horizon Voice Chat" width="100%">
 </p>
