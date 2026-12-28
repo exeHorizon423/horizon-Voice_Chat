@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <b>Talk to your friends from a phone app while you play Minecraft.<br>No proximity. No background noise. Just voices.</b>
+  <b>Talk to your friends from a phone app while you play Minecraft.<br>No proximity needed. Built to focus on your voice.</b>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@ Horizon Voice Chat has **two parts**:
 - 🙋 **Call screen like a real call:** you on top, everyone else below, a ring lights up around whoever speaks.
 - 🔇 **Mute any person** and set their **volume from 0% to 200%**, just for you. It is remembered.
 - 🎈 **Floating icon** over the game: green connected, red not connected, amber connecting, grey muted. Tap for the call panel. Use your **own picture** if you like.
-- 🎙️ **Clean voice only:** noise suppression, speech gate, automatic gain, Opus.
+- 🎙️ **Voice-focused audio:** noise suppression, a speech gate, automatic gain and Opus. This reduces background noise, but we do **not** guarantee that all background noise is removed. Some may still come through.
 - 🔐 **Encrypted voice** and **whitelist-only** login.
 - 🎮 **Game sound keeps playing** during calls.
 - 🌐 **English, Hindi and Bengali.**
@@ -60,17 +60,40 @@ Horizon Voice Chat has **two parts**:
 
 Works with **Minecraft Rust Edition (Horizon Launcher)** and **Java Edition**, with any launcher. The only condition is that you can join a **Paper 26.3** server.
 
-The voice app is a **separate Android app**. It does not open, change or read the game, and it never touches the game files. It only talks to the **plugin on your Paper server**. So it does not matter which launcher you use to play:
+The voice app is a **separate Android app**. It does not open, change or read the game. It only talks to the **plugin on your Paper server**, so it does not matter which launcher you play with. What matters: you join **your Paper 26.3 server** with the **same username that is on the whitelist**, and you type that same name in the voice app. The game can run on the same phone, or on a PC while the voice app runs on the phone.
 
-| Launcher | Works? |
+**Rust Edition launchers**
+
+| Launcher | Link |
 |---|---|
-| **Horizon Launcher** (Minecraft Rust Edition) | Yes, the main target |
-| Other Rust Edition launchers (for example Vault Launcher) | Yes |
-| Other Java launchers (for example PojavLauncher, Zalith Launcher, Mojo Launcher, the official launcher) | Yes, as long as they can join your server |
+| Horizon Launcher | [playhorizon.dev](https://playhorizon.dev) |
+| GDLauncher Carbon | [github.com/gorilla-devs/GDLauncher-Carbon](https://github.com/gorilla-devs/GDLauncher-Carbon) |
+| rmcl | [github.com/objz/rmcl](https://github.com/objz/rmcl) |
+| mcl | [github.com/objz/mcl](https://github.com/objz/mcl) |
+| RCraft | [github.com/vdkvdev/RCraft](https://github.com/vdkvdev/RCraft) |
+| Minelander | [github.com/jafkc2/minelander](https://github.com/jafkc2/minelander) |
+| Qomicex | [github.com/Qomicex-Public/Qomicex.Tauri](https://github.com/Qomicex-Public/Qomicex.Tauri) |
+| EthyrMC | [codeberg.org/verybinary/EthyrMC](https://codeberg.org/verybinary/EthyrMC) |
+| 16Launcher (Rust Launcher) | [sourceforge.net/mirror/rust-launcher](https://sourceforge.net/mirror/rust-launcher/) |
 
-What matters is only that you join **your Paper 26.3 server** with the **same username that is on the whitelist** and that you type that same name in the voice app. The game can run on the same phone, or on a PC while the voice app runs on the phone.
+**Java Edition launchers (Android)**
 
-> Built and tested with the Horizon Launcher setup. The other launchers work for the reason above, but they have not each been tested one by one.
+| Launcher | Link |
+|---|---|
+| PojavLauncher | [github.com/PojavLauncherTeam/PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) |
+| Amethyst (successor of PojavLauncher) | [github.com/AngelAuraMC/Amethyst-Android](https://github.com/AngelAuraMC/Amethyst-Android) |
+| MojoLauncher | [github.com/MojoLauncher/MojoLauncher](https://github.com/MojoLauncher/MojoLauncher) |
+| Zalith Launcher 2 | [github.com/ZalithLauncher/ZalithLauncher2](https://github.com/ZalithLauncher/ZalithLauncher2) |
+
+**Java Edition launchers (PC)**
+
+| Launcher | Link |
+|---|---|
+| Official Minecraft Launcher | [minecraft.net/download](https://www.minecraft.net/download) |
+
+> **Honest note.** These should all work for the reason above, but only the Horizon Launcher has been tested so far. Not tested one by one: the rest. These are third-party projects; we are not affiliated with them.
+>
+> **Not covered:** BlockLauncher and other **Bedrock Edition** launchers. They join Bedrock servers, not a Paper Java server, and player names can differ, so voice login may not match the whitelist. Not tested.
 
 ## Install the plugin (server)
 
