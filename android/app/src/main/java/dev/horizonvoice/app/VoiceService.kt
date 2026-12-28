@@ -189,9 +189,9 @@ class VoiceService : Service() {
 
     private fun startAudio() {
         if (!hasMic() || audioRunning.getAndSet(true)) return
-        previousMode = audioManager.mode
-        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-        applySpeaker()
+        // Do NOT switch the phone into "phone call" mode: on many phones that silences or
+        // re-routes the game's own sounds (footsteps, blocks) for as long as we are in a call.
+        // The microphone source below still gets echo cancellation and noise reduction.
         captureThread = Thread({ captureLoop() }, "hv-capture").also { it.start() }
         playbackThread = Thread({ playbackLoop() }, "hv-playback").also { it.start() }
     }
@@ -202,7 +202,6 @@ class VoiceService : Service() {
         playbackThread?.join(1500)
         captureThread = null
         playbackThread = null
-        audioManager.mode = previousMode
     }
 
     @Suppress("DEPRECATION")
