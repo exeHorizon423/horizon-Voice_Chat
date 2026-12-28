@@ -1,7 +1,17 @@
-Copyright (c) 2026 exeHorizon423. All rights reserved.
+Horizon Voice Chat - Copyright (c) 2026 exeHorizon423. All rights reserved.
+Main developer: exeHorizon423 (https://github.com/exeHorizon423/horizon-voice)
 
-This software and its source code are proprietary and confidential. No licence,
-express or implied, is granted to any person. You may not use, copy, modify,
-merge, publish, distribute, sublicense, sell, reverse engineer or create
-derivative works of this software, in whole or in part, without the prior
-written permission of the copyright holder.
+This repository is public so that the code can be read. It is NOT open source.
+Reading is allowed; copying, compiling, running for others, modifying,
+redistributing and using it with the Horizon Voice plugin or app is not,
+without the written permission of the copyright holder.
+
+Each part has its own licence, and both must be respected:
+  - android/LICENSE  the Android app
+  - plugin/LICENSE   the Paper plugin
+The Rust voice engine in core/ and the docs in docs/ are part of the app and
+are covered by android/LICENSE; the protocol document and anything in plugin/
+is covered by plugin/LICENSE.
+
+Anything done with permission must credit the main developer and include the
+URL above.

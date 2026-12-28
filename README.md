@@ -2,7 +2,7 @@
 
 Voice chat for Minecraft servers that works **without proximity**: friends call each other one-to-one or in groups from a phone app while the game is open, like a normal phone call.
 
-> **Proprietary software. All rights reserved.** This repository is not open source. See [Copyright](#copyright).
+> **All rights reserved.** The code is public to read, but this is not open source. See [Copyright and licence](#copyright-and-licence).
 
 ---
 
@@ -112,10 +112,14 @@ tools/     Test tooling
 
 Every change is built and tested automatically: the Rust engine, the plugin core, the Android unit tests, and an end-to-end run against a real Paper server in which simulated phones log in, call, form groups, talk and mute each other. Behaviour on real phones and hosting networks (UI, floating icon, port forwarding) is checked by hand.
 
-## Copyright
+## Copyright and licence
 
-Copyright © 2026 exeHorizon423. **All rights reserved.**
+Copyright © 2026 exeHorizon423. **All rights reserved.** Main developer: [exeHorizon423](https://github.com/exeHorizon423/horizon-voice).
 
-This software and its source code are proprietary. No licence is granted. You may not copy, modify, distribute, sublicense, sell, reverse engineer or use any part of it except with the written permission of the copyright holder. Any use of the app or plugin you have been given is permitted only for the purpose and to the persons the copyright holder has allowed.
+This repository is **public so the code can be read. It is not open source.** Without the copyright holder's written permission you may not copy, compile, modify, redistribute, run for others, or build anything that works with the Horizon Voice app or plugin from this code. Use outside the licence is copyright infringement. Anything done with permission must credit the main developer and include the URL above.
+
+- [LICENSE](LICENSE): overview
+- [android/LICENSE](android/LICENSE): the Android app and voice engine
+- [plugin/LICENSE](plugin/LICENSE): the Paper plugin and protocol
 
 Minecraft is a trademark of Mojang AB. Horizon Voice Chat is not affiliated with or endorsed by Mojang or Microsoft.
