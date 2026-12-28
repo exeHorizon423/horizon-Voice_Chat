@@ -93,7 +93,7 @@ Minecraft Java 26.3 in Rust, on a phone or tablet. These are open-source project
 | Launcher | Link |
 |---|---|
 | Horizon Android | [github.com/saryu14-hyc/horizon-android](https://github.com/saryu14-hyc/horizon-android) |
-| Block Launcher | [github.com/exeHorizon423/Block-lanucher](https://github.com/exeHorizon423/Block-lanucher) |
+| Block Launcher | [https://github.com/exeHorizon423/Block-Launcher](https://github.com/exeHorizon423/Block-lanucher) |
 | Horizon Android (MocLG) | [github.com/MocLG/horizon-android](https://github.com/MocLG/horizon-android) |
 | Starling (formerly Horizon Android) | [github.com/starling-client/starling](https://github.com/starling-client/starling) |
 | MC Rusted Android | [github.com/protactinumisiser/MC-Rusted-Android](https://github.com/protactinumisiser/MC-Rusted-Android) |
