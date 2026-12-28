@@ -67,7 +67,6 @@ The voice app is a **separate Android app**. It does not open, change or read th
 | Launcher | Link |
 |---|---|
 | Horizon Launcher (Rust Edition, desktop) | [playhorizon.dev](https://playhorizon.dev) |
-| Horizon repository | [github.com/exeHorizon423/Block-lanucher](https://github.com/exeHorizon423/Block-lanucher) |
 | GDLauncher Carbon | [github.com/gorilla-devs/GDLauncher-Carbon](https://github.com/gorilla-devs/GDLauncher-Carbon) |
 | rmcl | [github.com/objz/rmcl](https://github.com/objz/rmcl) |
 | mcl | [github.com/objz/mcl](https://github.com/objz/mcl) |
@@ -84,6 +83,7 @@ Minecraft Java 26.3 in Rust, on a phone or tablet. These are open-source project
 | Launcher | Link |
 |---|---|
 | Horizon Android | [github.com/saryu14-hyc/horizon-android](https://github.com/saryu14-hyc/horizon-android) |
+| Block launched  | [https://github.com/exeHorizon423/Block-lanucher](https://github.com/exeHorizon423/Block-lanucher) |
 | Horizon Android (MocLG) | [github.com/MocLG/horizon-android](https://github.com/MocLG/horizon-android) |
 | Starling (formerly Horizon Android) | [github.com/starling-client/starling](https://github.com/starling-client/starling) |
 | MC Rusted Android | [github.com/protactinumisiser/MC-Rusted-Android](https://github.com/protactinumisiser/MC-Rusted-Android) |
