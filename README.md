@@ -66,7 +66,8 @@ The voice app is a **separate Android app**. It does not open, change or read th
 
 | Launcher | Link |
 |---|---|
-| Horizon Launcher | [playhorizon.dev](https://playhorizon.dev) |
+| Horizon Launcher (Rust Edition, desktop) | [playhorizon.dev](https://playhorizon.dev) |
+| Horizon repository | [github.com/exeHorizon423/Block-lanucher](https://github.com/exeHorizon423/Block-lanucher) |
 | GDLauncher Carbon | [github.com/gorilla-devs/GDLauncher-Carbon](https://github.com/gorilla-devs/GDLauncher-Carbon) |
 | rmcl | [github.com/objz/rmcl](https://github.com/objz/rmcl) |
 | mcl | [github.com/objz/mcl](https://github.com/objz/mcl) |
@@ -75,6 +76,22 @@ The voice app is a **separate Android app**. It does not open, change or read th
 | Qomicex | [github.com/Qomicex-Public/Qomicex.Tauri](https://github.com/Qomicex-Public/Qomicex.Tauri) |
 | EthyrMC | [codeberg.org/verybinary/EthyrMC](https://codeberg.org/verybinary/EthyrMC) |
 | 16Launcher (Rust Launcher) | [sourceforge.net/mirror/rust-launcher](https://sourceforge.net/mirror/rust-launcher/) |
+
+**Mobile Rust Edition (Android)**
+
+Minecraft Java 26.3 in Rust, on a phone or tablet. These are open-source projects found on GitHub, most of them unofficial ports of Horizon.
+
+| Launcher | Link |
+|---|---|
+| Horizon Android | [github.com/saryu14-hyc/horizon-android](https://github.com/saryu14-hyc/horizon-android) |
+| Horizon Android (MocLG) | [github.com/MocLG/horizon-android](https://github.com/MocLG/horizon-android) |
+| Starling (formerly Horizon Android) | [github.com/starling-client/starling](https://github.com/starling-client/starling) |
+| MC Rusted Android | [github.com/protactinumisiser/MC-Rusted-Android](https://github.com/protactinumisiser/MC-Rusted-Android) |
+| DiamondLauncher | [github.com/GoyDevv/DiamondLauncherRUST](https://github.com/GoyDevv/DiamondLauncherRUST) |
+| RUSTDROID | [github.com/m1lkch4n/rustdroid](https://github.com/m1lkch4n/rustdroid) |
+| Minecraft-rust-mobil (HORIZON Mobile) | [github.com/tatarhost/Minecraft-rust-mobil](https://github.com/tatarhost/Minecraft-rust-mobil) |
+| Horizon for Android (Rayan-XOO) | [rayan-xoo.github.io](https://rayan-xoo.github.io/) |
+| Lunex Launcher (early stage, its own page says it is not a working launcher yet) | [github.com/d3stiny-io/lunex-launcher](https://github.com/d3stiny-io/lunex-launcher) |
 
 **Java Edition launchers (Android)**
 
@@ -179,3 +196,11 @@ Copyright © 2026 **exeHorizon423**. All rights reserved. Main developer: [exeHo
 Free to **use** the official app and plugin. The code is public to **read**. It is **not open source**: recompiling, modifying or redistributing needs credit with the URL above and a statement that it was done without the developer's permission, or it is copyright infringement. Full terms in [LICENSE](LICENSE).
 
 Minecraft is a trademark of Mojang AB. Not affiliated with Mojang or Microsoft.
+
+---
+
+> [!WARNING]
+> ## ⚠️ USE AT YOUR OWN RISK
+> **All rights reserved. Read the copyright.** Horizon Voice Chat is copyrighted by exeHorizon423 and is **not open source**. You may use the official app and plugin, and you may read the code. Copying, recompiling, modifying or redistributing it without following the [LICENSE](LICENSE) (credit, the project URL, and a statement that it was done without the developer's permission) is **copyright infringement**.
+>
+> The launchers listed above are **third-party projects**. We did not make them, we do not control them, and we have not reviewed their code or tested each one. Download and install any launcher or app **at your own risk**. We give no warranty and are not responsible for any damage, data loss, account problems or other issues.
