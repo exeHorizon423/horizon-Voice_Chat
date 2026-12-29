@@ -24,8 +24,11 @@ object Protocol {
         return o
     }
 
-    fun hello(name: String, device: String): JSONObject =
-        msg("hello", "name" to name, "proto" to PROTO_VERSION, "device" to device)
+    fun hello(name: String, device: String, idToken: String? = null): JSONObject {
+        val m = msg("hello", "name" to name, "proto" to PROTO_VERSION, "device" to device)
+        if (!idToken.isNullOrEmpty()) m.put("id_token", idToken)
+        return m
+    }
 
     /** Collects bytes and returns every complete frame; keeps partial data for the next call. */
     class FrameReader {

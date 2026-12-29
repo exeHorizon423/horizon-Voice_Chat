@@ -136,10 +136,15 @@ class VoiceService : Service() {
         }
         VoiceHub.core = core
         VoiceHub.setMuted(VoiceHub.muted.value)
-        val client = ControlClient(cfg, Build.MODEL ?: "android", VoiceHub.state) { session, key, udp ->
-            // After every (re)login the server hands out a fresh session and key.
-            NativeCore.nativeStart(core, host, udp, session, key)
-        }
+        val appCtx = applicationContext
+        val client = ControlClient(
+            cfg, Build.MODEL ?: "android", VoiceHub.state,
+            onWelcome = { session, key, udp ->
+                // After every (re)login the server hands out a fresh session and key.
+                NativeCore.nativeStart(core, host, udp, session, key)
+            },
+            idToken = { GoogleAccount.freshToken(appCtx) },
+        )
         VoiceHub.client = client
         client.start()
         overlay = MicOverlay(this).also { it.show() }

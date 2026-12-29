@@ -6,3 +6,5 @@ local.properties
 captures/
 # Built by CI (cargo-ndk) from ../core
 app/src/main/jniLibs/
+
+app/google-services.json

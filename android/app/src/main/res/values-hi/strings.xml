@@ -155,4 +155,14 @@
     <string name="icon_choose">तस्वीर चुनें</string>
     <string name="icon_reset">माइक्रोफ़ोन वापस</string>
     <string name="icon_failed">यह तस्वीर इस्तेमाल नहीं हो सकी।</string>
+    <string name="google_title">Google खाता</string>
+    <string name="google_hint">कुछ सर्वर Google से साइन इन माँगते हैं ताकि कोई आपका नाम इस्तेमाल न कर सके।</string>
+    <string name="google_continue">Google से जारी रखें</string>
+    <string name="google_sign_out">साइन आउट</string>
+    <string name="google_signed_in">%1$s से साइन इन</string>
+    <string name="google_failed">Google साइन-इन नहीं हो पाया। फिर कोशिश करें।</string>
+    <string name="err_google_required">इस सर्वर के लिए पहले Google से साइन इन करना होगा। होम पर "Google से जारी रखें" दबाएँ।</string>
+    <string name="err_bad_token">आपका Google साइन-इन स्वीकार नहीं हुआ। साइन आउट करके फिर साइन इन करें, फिर कनेक्ट करें।</string>
+    <string name="err_name_taken">यह नाम किसी दूसरे Google खाते का है।</string>
+    <string name="err_account_has_name">इस Google खाते का नाम पहले से %1$s है। वही नाम इस्तेमाल करें।</string>
 </resources>

@@ -130,3 +130,9 @@ everyone in the room hears everyone else.
 - `group_set_password {id,password}`: owner only; an empty password removes it.
 - `room_state` carries `slots:[{name,slot}]`, the speaker number each person has in kind-2 voice packets. The phone uses it for a per-person mute and volume (`set_speaker(slot, muted, gain)` in the engine, 0..2). Slot 255 is the other side of a 1:1 call.
 - Engine stats add `talking:[slot,...]`: speakers heard in the last 400 ms.
+
+## v0.4 additions: Google sign-in (optional)
+
+When `firebase-project-id` is set in the plugin config, `hello` must carry `id_token`: the Firebase Authentication ID token of the signed-in Google account. The server checks it itself (RS256 signature against Google's public certificates, `aud` = project id, `iss` = `https://securetoken.google.com/<project id>`, not expired) and then binds the account to the player name: one Google account owns one name and one name belongs to one account; the first account to sign in with a name keeps it until an admin runs `/horizonvoice unlink <name>`.
+
+New error codes (the connection is closed): `google_required` (no token), `bad_token` (token not valid), `name_taken` (the name belongs to another account), `account_has_name` (this account already owns another name; `msg` is that name).

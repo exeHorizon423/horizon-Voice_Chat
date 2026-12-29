@@ -78,6 +78,14 @@ public final class TestMain {
         run("udp not relayed without call", TestMain::testUdpNoCall);
         run("groups: create, edit, persist", TestMain::testGroups);
         run("groups: voice room relay", TestMain::testGroupRoom);
+        run("google sign-in: token checks and one account per name", TestMain::testGoogleLogin);
+        if ("1".equals(System.getenv("HV_NET"))) {
+            run("google sign-in: Google's real public keys download", () -> {
+                FirebaseTokenVerifier.GoogleKeys keys = new FirebaseTokenVerifier.GoogleKeys();
+                keys.key("probe");
+                check(keys.keyCount() >= 1, "Google's public certificates were downloaded and parsed: " + keys.keyCount());
+            });
+        }
         run("groups: passwords and the public list", TestMain::testGroupPasswords);
         System.out.println();
         System.out.println(checks + " checks, " + failures + " failures");
@@ -746,6 +754,103 @@ public final class TestMain {
             }
         }
         return null;
+    }
+
+    // ---- Google sign-in -------------------------------------------------------------------
+
+    static String jwt(java.security.KeyPair kp, String alg, String kid, String payload) throws Exception {
+        Base64.Encoder enc = Base64.getUrlEncoder().withoutPadding();
+        String h = enc.encodeToString(("{\"alg\":\"" + alg + "\",\"kid\":\"" + kid + "\"}").getBytes(StandardCharsets.UTF_8));
+        String p = enc.encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+        java.security.Signature sig = java.security.Signature.getInstance("SHA256withRSA");
+        sig.initSign(kp.getPrivate());
+        sig.update((h + "." + p).getBytes(StandardCharsets.US_ASCII));
+        return h + "." + p + "." + enc.encodeToString(sig.sign());
+    }
+
+    static String claims(String project, String sub, long exp, long iat) {
+        return "{\"aud\":\"" + project + "\",\"iss\":\"https://securetoken.google.com/" + project
+                + "\",\"sub\":\"" + sub + "\",\"exp\":" + exp + ",\"iat\":" + iat + ",\"email\":\"" + sub + "@example.com\"}";
+    }
+
+    static boolean rejects(FirebaseTokenVerifier v, String token) {
+        try {
+            v.verify(token);
+            return false;
+        } catch (TokenVerifier.InvalidTokenException e) {
+            return true;
+        }
+    }
+
+    static void testGoogleLogin() throws Exception {
+        java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance("RSA");
+        g.initialize(2048);
+        java.security.KeyPair good = g.generateKeyPair();
+        java.security.KeyPair other = g.generateKeyPair();
+        FirebaseTokenVerifier v = new FirebaseTokenVerifier("my-proj", kid -> kid.equals("k1") ? good.getPublic() : null);
+        long now = System.currentTimeMillis() / 1000;
+
+        String ok = jwt(good, "RS256", "k1", claims("my-proj", "uidA", now + 3600, now - 10));
+        TokenVerifier.Identity id = v.verify(ok);
+        check(id.uid().equals("uidA") && id.email().equals("uidA@example.com"), "a good token is accepted: " + id);
+        check(rejects(v, jwt(other, "RS256", "k1", claims("my-proj", "uidA", now + 3600, now - 10))), "token signed with another key is refused");
+        check(rejects(v, jwt(good, "RS256", "k9", claims("my-proj", "uidA", now + 3600, now - 10))), "unknown key id is refused");
+        check(rejects(v, jwt(good, "none", "k1", claims("my-proj", "uidA", now + 3600, now - 10))), "wrong algorithm is refused");
+        check(rejects(v, jwt(good, "RS256", "k1", claims("other-proj", "uidA", now + 3600, now - 10))), "token of another project is refused");
+        check(rejects(v, jwt(good, "RS256", "k1", claims("my-proj", "uidA", now - 5, now - 3600))), "expired token is refused");
+        check(rejects(v, jwt(good, "RS256", "k1", claims("my-proj", "uidA", now + 7200, now + 3600))), "token issued in the future is refused");
+        check(rejects(v, jwt(good, "RS256", "k1", claims("my-proj", "", now + 3600, now - 10))), "token without subject is refused");
+        check(rejects(v, ok.substring(0, ok.length() - 4) + "AAAA"), "tampered signature is refused");
+        check(rejects(v, "not.a.token") && rejects(v, "") && rejects(v, null), "garbage is refused");
+        String[] parts = ok.split("\\.");
+        String forged = parts[0] + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(
+                claims("my-proj", "someoneElse", now + 3600, now - 10).getBytes(StandardCharsets.UTF_8)) + "." + parts[2];
+        check(rejects(v, forged), "changing the account inside a signed token is refused");
+
+        // the server: every phone must bring a valid token, and one account owns one name
+        Path dir = Files.createTempDirectory("hvgoogle");
+        Path accountsFile = dir.resolve("accounts.txt");
+        VoiceServer s = server(VoiceConfig.of("T", 0, 0));
+        s.enableGoogleLogin(v, new AccountStore(accountsFile));
+        try {
+            String tokA = jwt(good, "RS256", "k1", claims("my-proj", "uidA", now + 3600, now - 10));
+            String tokB = jwt(good, "RS256", "k1", claims("my-proj", "uidB", now + 3600, now - 10));
+            String helloNoToken = "{\"t\":\"hello\",\"name\":\"Alice\",\"proto\":1,\"device\":\"d\"}";
+            String helloTpl = "{\"t\":\"hello\",\"name\":\"%s\",\"proto\":1,\"device\":\"d\",\"id_token\":\"%s\"}";
+            try (Client c = new Client(s.tcpPort())) {
+                c.send(helloNoToken);
+                check("google_required".equals(c.expect("error").get("code")), "no token: google_required");
+            }
+            try (Client c = new Client(s.tcpPort())) {
+                c.send(String.format(helloTpl, "Alice", "garbage.token.here"));
+                check("bad_token".equals(c.expect("error").get("code")), "bad token: bad_token");
+            }
+            try (Client c = new Client(s.tcpPort())) {
+                c.send(String.format(helloTpl, "Alice", tokA));
+                c.expect("welcome");
+            }
+            try (Client c = new Client(s.tcpPort())) {
+                c.send(String.format(helloTpl, "Alice", tokB));
+                check("name_taken".equals(c.expect("error").get("code")), "another account cannot take Alice");
+            }
+            try (Client c = new Client(s.tcpPort())) {
+                c.send(String.format(helloTpl, "Bob", tokA));
+                Map<String, Object> e = c.expect("error");
+                check("account_has_name".equals(e.get("code")) && "Alice".equals(e.get("msg") != null ? e.get("msg") : e.get("message")),
+                        "one account cannot take a second name: " + e);
+            }
+            try (Client c = new Client(s.tcpPort())) {
+                c.send(String.format(helloTpl, "Alice", tokA));
+                c.expect("welcome");
+            }
+            // the link survives a restart, and an admin can free the name
+            AccountStore again = new AccountStore(accountsFile);
+            check("name_taken".equals(again.claim("uidB", "Alice").code()), "the binding is saved to disk");
+            check(again.unlink("alice") && again.claim("uidB", "Alice").ok(), "unlink frees the name for another account");
+            check(!again.unlink("nobody"), "unlinking an unknown name says so");
+        } finally {
+            s.stop();
+        }
     }
 
     static void testGroupPasswords() throws Exception {

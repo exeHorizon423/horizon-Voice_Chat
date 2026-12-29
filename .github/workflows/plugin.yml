@@ -14,6 +14,8 @@ jobs:
           distribution: temurin
           java-version: "25"
       - name: Core tests (plain Java, no network)
+        env:
+          HV_NET: "1"
         run: bash plugin/run-core-tests.sh
       - uses: gradle/actions/setup-gradle@v4
         with:

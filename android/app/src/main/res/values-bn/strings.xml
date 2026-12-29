@@ -155,4 +155,14 @@
     <string name="icon_choose">ছবি বাছুন</string>
     <string name="icon_reset">মাইক্রোফোন আইকন</string>
     <string name="icon_failed">এই ছবিটা ব্যবহার করা গেল না।</string>
+    <string name="google_title">Google অ্যাকাউন্ট</string>
+    <string name="google_hint">কিছু সার্ভার Google দিয়ে সাইন ইন চায়, যাতে কেউ আপনার নাম ব্যবহার করতে না পারে।</string>
+    <string name="google_continue">Google দিয়ে চালিয়ে যান</string>
+    <string name="google_sign_out">সাইন আউট</string>
+    <string name="google_signed_in">%1$s হিসেবে সাইন ইন</string>
+    <string name="google_failed">Google সাইন-ইন হয়নি। আবার চেষ্টা করুন।</string>
+    <string name="err_google_required">এই সার্ভারে আগে Google দিয়ে সাইন ইন করতে হবে। হোমে "Google দিয়ে চালিয়ে যান" চাপুন।</string>
+    <string name="err_bad_token">আপনার Google সাইন-ইন গ্রহণ হয়নি। সাইন আউট করে আবার সাইন ইন করে কানেক্ট করুন।</string>
+    <string name="err_name_taken">এই নামটা অন্য একটা Google অ্যাকাউন্টের।</string>
+    <string name="err_account_has_name">এই Google অ্যাকাউন্টের নাম আগে থেকেই %1$s। ওই নামটাই ব্যবহার করুন।</string>
 </resources>
