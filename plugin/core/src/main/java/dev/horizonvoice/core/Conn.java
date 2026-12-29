@@ -122,8 +122,16 @@ final class Conn {
                     sendAndClose(error("bad_frame", "bad frame size"));
                     return;
                 }
-                byte[] buf = in.readNBytes(len);
-                if (buf.length < len) {
+                byte[] buf = new byte[len];
+                int got = 0;
+                while (got < len) {
+                    int n = in.read(buf, got, len - got);
+                    if (n < 0) {
+                        break;
+                    }
+                    got += n;
+                }
+                if (got < len) {
                     return; // peer closed in the middle of a frame
                 }
                 Map<String, Object> msg;
