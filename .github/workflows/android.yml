@@ -8,6 +8,8 @@ on:
 env:
   # Newer CMake refuses the old CMakeLists of the bundled libopus unless told the policy level.
   CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -89,3 +91,15 @@ jobs:
         with:
           name: HorizonVoiceChat-APK
           path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Publish to the GitHub Release (direct download, no ZIP)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -m1 -oP '(versionName|version) = "\K[^"]+' android/app/build.gradle.kts)
+          TAG="v$V"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Horizon Voice Chat $V" \
+            --notes "APK for the phone and plugin jar for the Paper server. Download the file directly, no ZIP." || true
+          gh release upload "$TAG" android/app/build/outputs/apk/debug/*.apk --repo "$GITHUB_REPOSITORY" --clobber

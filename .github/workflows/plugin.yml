@@ -4,6 +4,8 @@ on:
     paths: ["plugin/**", ".github/workflows/plugin.yml"]
   pull_request:
     paths: ["plugin/**", ".github/workflows/plugin.yml"]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,3 +29,15 @@ jobs:
         with:
           name: HorizonVoice-plugin
           path: plugin/paper/build/libs/HorizonVoice-*.jar
+
+      - name: Publish to the GitHub Release (direct download, no ZIP)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -m1 -oP '(versionName|version) = "\K[^"]+' plugin/paper/build.gradle.kts)
+          TAG="v$V"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Horizon Voice Chat $V" \
+            --notes "APK for the phone and plugin jar for the Paper server. Download the file directly, no ZIP." || true
+          gh release upload "$TAG" plugin/paper/build/libs/HorizonVoice-*.jar --repo "$GITHUB_REPOSITORY" --clobber
