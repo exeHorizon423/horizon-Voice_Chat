@@ -51,20 +51,6 @@ public final class VoiceServer {
     private final PlayerDirectory directory;
     private final Logger log;
 
-    /** Google sign-in: null means off (names are matched without any account). */
-    private volatile TokenVerifier tokenVerifier;
-    private volatile AccountStore accounts;
-
-    /** Require the phone to sign in with Google; each Google account then owns one player name. */
-    public void enableGoogleLogin(TokenVerifier verifier, AccountStore store) {
-        this.tokenVerifier = verifier;
-        this.accounts = store;
-    }
-
-    public AccountStore accounts() {
-        return accounts;
-    }
-
     private final Object lock = new Object();
     private final Map<String, Session> byName = new ConcurrentHashMap<>();
     private final Map<Integer, Session> byId = new ConcurrentHashMap<>();
@@ -409,31 +395,6 @@ public final class VoiceServer {
         if (canonical == null) {
             c.sendAndClose(Conn.error("not_whitelisted", "this name is not on the server whitelist"));
             return;
-        }
-        TokenVerifier verifier = tokenVerifier;
-        if (verifier != null) {
-            String token = Json.str(msg, "id_token");
-            if (token == null || token.isEmpty()) {
-                c.sendAndClose(Conn.error("google_required", "sign in with Google in the app first"));
-                return;
-            }
-            TokenVerifier.Identity who;
-            try {
-                who = verifier.verify(token);
-            } catch (TokenVerifier.InvalidTokenException e) {
-                c.sendAndClose(Conn.error("bad_token", "the Google sign-in is not valid: " + e.getMessage()));
-                return;
-            } catch (RuntimeException e) {
-                c.sendAndClose(Conn.error("bad_token", "the Google sign-in could not be checked"));
-                return;
-            }
-            AccountStore.Claim claim = accounts.claim(who.uid(), canonical);
-            if (!claim.ok()) {
-                c.sendAndClose(Conn.error(claim.code(), claim.code().equals("name_taken")
-                        ? "this name already belongs to another Google account"
-                        : claim.name()));
-                return;
-            }
         }
         String k = key(canonical);
         synchronized (lock) {

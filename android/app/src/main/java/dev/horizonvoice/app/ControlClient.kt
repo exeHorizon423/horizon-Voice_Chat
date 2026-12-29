@@ -22,8 +22,6 @@ class ControlClient(
     private val state: MutableStateFlow<ClientState>,
     /** Called on the control thread after every successful login. */
     private val onWelcome: (session: Int, keyB64: String, udpPort: Int) -> Unit,
-    /** The Google sign-in token to send with the login, or null when not signed in. Called on the control thread. */
-    private val idToken: () -> String? = { null },
 ) {
     @Volatile private var running = false
     @Volatile private var socket: Socket? = null
@@ -116,7 +114,7 @@ class ControlClient(
         s.connect(InetSocketAddress(cfg.host, cfg.tcpPort), 5000)
         s.soTimeout = 20000
         val input = DataInputStream(s.getInputStream())
-        send(Protocol.hello(cfg.userName, device, idToken()))
+        send(Protocol.hello(cfg.userName, device))
         var silent = 0
         while (running) {
             val msg = try {
@@ -151,14 +149,7 @@ class ControlClient(
             }
             "error" -> {
                 val code = m.optString("code")
-                if (code == "account_has_name") {
-                    // the message carries the name this Google account already owns
-                    state.value = state.value.copy(link = Link.FAILED, error = "account_has_name:" + m.optString("msg", m.optString("message")))
-                    return true
-                }
-                if (code == "not_whitelisted" || code == "name_in_use" || code == "bad_frame" || code == "bad_proto" ||
-                    code == "google_required" || code == "bad_token" || code == "name_taken"
-                ) {
+                if (code == "not_whitelisted" || code == "name_in_use" || code == "bad_frame" || code == "bad_proto") {
                     state.value = state.value.copy(link = Link.FAILED, error = code)
                     return true
                 }

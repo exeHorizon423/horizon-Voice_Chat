@@ -10,10 +10,3 @@ udp-port: 24455
 server-name: "My Server"
 # Let the same player log in from a second phone (the newest login wins only if this is true).
 allow-second-device: false
-
-# Google sign-in (optional). Leave empty to keep logging in by player name only.
-# To turn it on, put your Firebase project id here (Firebase console, Project settings).
-# Then the phone app must sign in with Google, and each Google account owns ONE player name:
-# the first account that signs in with a name keeps it. Free a name with /horizonvoice unlink <name>.
-# The server needs outgoing internet access to download Google's public keys.
-firebase-project-id: ""

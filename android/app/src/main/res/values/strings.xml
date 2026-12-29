@@ -155,14 +155,4 @@
     <string name="icon_choose">Choose picture</string>
     <string name="icon_reset">Use microphone</string>
     <string name="icon_failed">Could not use that picture.</string>
-    <string name="google_title">Google account</string>
-    <string name="google_hint">Some servers ask you to sign in with Google so nobody can use your name.</string>
-    <string name="google_continue">Continue with Google</string>
-    <string name="google_sign_out">Sign out</string>
-    <string name="google_signed_in">Signed in as %1$s</string>
-    <string name="google_failed">Google sign-in did not work. Try again.</string>
-    <string name="err_google_required">This server needs you to sign in with Google first. Tap Continue with Google on Home.</string>
-    <string name="err_bad_token">Your Google sign-in was not accepted. Sign out, sign in again, then connect.</string>
-    <string name="err_name_taken">This name already belongs to another Google account.</string>
-    <string name="err_account_has_name">This Google account already owns the name %1$s. Use that name.</string>
 </resources>

@@ -229,9 +229,6 @@ fun PermissionsScreen(onDone: () -> Unit) {
 @Composable
 fun errorText(code: String?): String = when (code) {
     null -> ""
-    "google_required" -> stringResource(R.string.err_google_required)
-    "bad_token" -> stringResource(R.string.err_bad_token)
-    "name_taken" -> stringResource(R.string.err_name_taken)
     "not_whitelisted" -> stringResource(R.string.err_not_whitelisted)
     "name_in_use" -> stringResource(R.string.err_name_in_use)
     "unreachable" -> stringResource(R.string.err_unreachable)
@@ -245,11 +242,7 @@ fun errorText(code: String?): String = when (code) {
     "offline" -> stringResource(R.string.err_offline)
     "native_missing" -> stringResource(R.string.err_native)
     "service_failed" -> stringResource(R.string.err_service)
-    else -> if (code.startsWith("account_has_name:")) {
-        stringResource(R.string.err_account_has_name, code.substringAfter(':'))
-    } else {
-        stringResource(R.string.err_generic)
-    }
+    else -> stringResource(R.string.err_generic)
 }
 
 @Composable

@@ -16,8 +16,6 @@ jobs:
           distribution: temurin
           java-version: "25"
       - name: Core tests (plain Java, no network)
-        env:
-          HV_NET: "1"
         run: bash plugin/run-core-tests.sh
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -30,14 +28,9 @@ jobs:
           name: HorizonVoice-plugin
           path: plugin/paper/build/libs/HorizonVoice-*.jar
 
-      - name: Publish to the GitHub Release (direct download, no ZIP)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+      - name: Publish to the 3.0.0 GitHub Release (direct download, no ZIP)
+        # Runs only when the commit message contains [release], so ordinary pushes never touch the release files.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[release]')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          V=$(grep -m1 -oP '(versionName|version) = "\K[^"]+' plugin/paper/build.gradle.kts)
-          TAG="v$V"
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Horizon Voice Chat $V" \
-            --notes "APK for the phone and plugin jar for the Paper server. Download the file directly, no ZIP." || true
-          gh release upload "$TAG" plugin/paper/build/libs/HorizonVoice-*.jar --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload 3.0.0 plugin/paper/build/libs/HorizonVoice-*.jar --repo "$GITHUB_REPOSITORY" --clobber

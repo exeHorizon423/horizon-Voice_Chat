@@ -1,8 +1,6 @@
 package dev.horizonvoice.paper;
 
 import dev.horizonvoice.core.PlayerDirectory;
-import dev.horizonvoice.core.AccountStore;
-import dev.horizonvoice.core.FirebaseTokenVerifier;
 import dev.horizonvoice.core.VoiceConfig;
 import dev.horizonvoice.core.VoiceServer;
 import java.io.IOException;
@@ -57,12 +55,6 @@ public final class HorizonVoicePlugin extends JavaPlugin implements PlayerDirect
         try {
             getDataFolder().mkdirs();
             server = new VoiceServer(cfg, this, getLogger());
-            String project = c.getString("firebase-project-id", "").trim();
-            if (!project.isEmpty()) {
-                server.enableGoogleLogin(FirebaseTokenVerifier.google(project),
-                        new AccountStore(getDataFolder().toPath().resolve("accounts.txt")));
-                getLogger().info("Google sign-in is required (Firebase project " + project + ").");
-            }
             server.start();
             getLogger().info("Voice server listening: TCP " + server.tcpPort() + ", UDP " + server.udpPort()
                     + " (players use " + c.getString("public-ip", "?") + ")");
@@ -130,18 +122,6 @@ public final class HorizonVoicePlugin extends JavaPlugin implements PlayerDirect
             case "reload" -> {
                 startServer();
                 sender.sendMessage(server != null ? "Horizon Voice restarted." : "Horizon Voice failed to start, see the console.");
-            }
-            case "unlink" -> {
-                var accounts = server == null ? null : server.accounts();
-                if (accounts == null) {
-                    sender.sendMessage("Google sign-in is not turned on (firebase-project-id is empty).");
-                } else if (args.length < 2) {
-                    sender.sendMessage("Usage: /horizonvoice unlink <player name>");
-                } else if (accounts.unlink(args[1])) {
-                    sender.sendMessage(args[1] + " is free again: the next Google account that signs in with this name owns it.");
-                } else {
-                    sender.sendMessage("No Google account is linked to " + args[1] + ".");
-                }
             }
             case "status" -> {
                 if (server == null) {

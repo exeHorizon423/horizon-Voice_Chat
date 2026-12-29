@@ -1,9 +1,6 @@
 package dev.horizonvoice.app
 
 import android.content.Context
-import androidx.compose.runtime.rememberCoroutineScope
-import android.content.ContextWrapper
-import android.app.Activity
 import android.media.AudioManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -53,7 +50,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -126,10 +122,6 @@ private fun HomeTab(prefs: Prefs, st: ClientState, onChangeServer: () -> Unit) {
         if (st.error != null && st.link != Link.CONNECTED) {
             Spacer(Modifier.height(4.dp))
             Text(errorText(st.error), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-        }
-        if (GoogleAccount.available(ctx)) {
-            Spacer(Modifier.height(16.dp))
-            GoogleCard()
         }
         Spacer(Modifier.height(28.dp))
         if (st.link == Link.IDLE || st.link == Link.FAILED) {
@@ -390,57 +382,4 @@ private fun IconCard(prefs: Prefs) {
             }
         }
     }
-}
-
-/** Continue with Google: shows the signed-in account, or the sign-in button. */
-@Composable
-private fun GoogleCard() {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var account by remember { mutableStateOf(GoogleAccount.current(ctx)) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.google_title), fontSize = 17.sp)
-            if (account != null) {
-                Text(stringResource(R.string.google_signed_in, account ?: ""), color = Good, fontSize = 14.sp)
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = {
-                        busy = true
-                        scope.launch { GoogleAccount.signOut(ctx); account = GoogleAccount.current(ctx); busy = false }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.google_sign_out)) }
-            } else {
-                Text(stringResource(R.string.google_hint), color = Muted, fontSize = 13.sp)
-                Button(
-                    enabled = !busy,
-                    onClick = {
-                        val activity = ctx.findActivity() ?: return@Button
-                        busy = true
-                        problem = null
-                        scope.launch {
-                            val r = GoogleAccount.signIn(activity)
-                            account = GoogleAccount.current(ctx)
-                            problem = if (r == null || r == "cancelled") null else r
-                            busy = false
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.google_continue)) }
-                if (problem != null) Text(stringResource(R.string.google_failed), color = Danger, fontSize = 13.sp)
-            }
-        }
-    }
-}
-
-private fun Context.findActivity(): Activity? {
-    var c: Context? = this
-    while (c is ContextWrapper) {
-        if (c is Activity) return c
-        c = c.baseContext
-    }
-    return null
 }
