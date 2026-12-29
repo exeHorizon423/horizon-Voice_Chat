@@ -14,8 +14,8 @@ android {
         applicationId = "dev.horizonvoice.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "3.1.0"
         // The Rust core (libhorizon_voice_jni.so) is built for these ABIs by CI into src/main/jniLibs.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -57,6 +57,15 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    // The voice relay of the Paper plugin is pure Java; a phone that hosts a world runs the same code.
+    sourceSets["main"].java.srcDir("../../plugin/core/src/main/java")
+
+    // `gradlew lintDebug` in CI: refuse calls that this app's minimum Android version does not have.
+    lint {
+        checkOnly += setOf("NewApi")
+        abortOnError = true
     }
 
     buildFeatures {

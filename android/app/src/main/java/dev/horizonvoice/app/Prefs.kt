@@ -57,7 +57,40 @@ class Prefs(context: Context) {
         get() = p.getString("icon_path", "") ?: ""
         set(v) = p.edit().putString("icon_path", v).apply()
 
-    val hasServer: Boolean get() = host.isNotBlank() && userName.isNotBlank()
+    /** "server" (a Minecraft server with the plugin), "world" (a world on this Wi-Fi) or "" (not chosen yet). */
+    var mode: String
+        get() = p.getString("mode", "") ?: ""
+        set(v) = p.edit().putString("mode", v).apply()
 
-    fun config() = ServerConfig(host.trim(), tcpPort, udpPort, userName.trim())
+    /** In world mode: "host" (this phone runs the room) or "join" (a friend's phone does). */
+    var worldRole: String
+        get() = p.getString("world_role", "") ?: ""
+        set(v) = p.edit().putString("world_role", v).apply()
+
+    /** In world mode when joining: the host friend's name. */
+    var worldFriend: String
+        get() = p.getString("world_friend", "") ?: ""
+        set(v) = p.edit().putString("world_friend", v).apply()
+
+    /** Phones that were set up before worlds existed have a server address and no mode: that is "server". */
+    val effectiveMode: String get() = if (mode.isNotEmpty()) mode else if (host.isNotBlank()) "server" else ""
+
+    val hasServer: Boolean
+        get() = userName.isNotBlank() && when (effectiveMode) {
+            "server" -> host.isNotBlank()
+            "world" -> worldRole == "host" || (worldRole == "join" && worldFriend.isNotBlank())
+            else -> false
+        }
+
+    fun config(): ServerConfig = when (effectiveMode) {
+        "world" -> ServerConfig("", tcpPort, udpPort, userName.trim(), world = worldRole, friend = worldFriend.trim())
+        else -> ServerConfig(host.trim(), tcpPort, udpPort, userName.trim())
+    }
+
+    /** Forget the chosen server or world so the mode screen shows again. */
+    fun resetTarget() {
+        mode = ""
+        host = ""
+        worldRole = ""
+    }
 }

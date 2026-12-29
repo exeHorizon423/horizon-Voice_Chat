@@ -54,6 +54,10 @@ jobs:
         working-directory: android
         run: gradle testDebugUnitTest --no-daemon
 
+      - name: API level check (lint NewApi)
+        working-directory: android
+        run: gradle lintDebug --no-daemon
+
       - name: Build debug APK
         working-directory: android
         env:

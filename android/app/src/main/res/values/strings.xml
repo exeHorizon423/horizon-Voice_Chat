@@ -155,4 +155,24 @@
     <string name="icon_choose">Choose picture</string>
     <string name="icon_reset">Use microphone</string>
     <string name="icon_failed">Could not use that picture.</string>
+    <string name="back">Back</string>
+    <string name="name_title">What is your Minecraft name?</string>
+    <string name="name_hint">Friends see you by this name in calls and groups.</string>
+    <string name="name_continue">Continue</string>
+    <string name="mode_title">Where do you play?</string>
+    <string name="mode_server">Server</string>
+    <string name="mode_server_hint">A Minecraft server that has the Horizon Voice plugin. You need its IP and ports.</string>
+    <string name="mode_world">World</string>
+    <string name="mode_world_hint">A world you open to your friends on the same Wi-Fi. No plugin and no IP needed.</string>
+    <string name="world_title">World on this Wi-Fi</string>
+    <string name="world_host_button">Host my world</string>
+    <string name="world_host_hint">This phone runs the voice room. Your friends type your name (%1$s) in their app to find it. Keep this phone connected to the same Wi-Fi.</string>
+    <string name="world_join_hint">Or join a friend who hosts the world: type that friend\'s Minecraft name.</string>
+    <string name="world_friend_name">Friend\'s Minecraft name</string>
+    <string name="world_join_button">Join my friend</string>
+    <string name="home_world">World</string>
+    <string name="home_world_host_hint">Hosting. Friends on this Wi-Fi find you by the name %1$s.</string>
+    <string name="home_world_join_hint">Looks for %1$s on this Wi-Fi when you connect.</string>
+    <string name="err_world_not_found">Could not find that friend on this Wi-Fi. Is the friend hosting, on the same Wi-Fi, and spelled right?</string>
+    <string name="err_world_host_failed">Could not start the voice room on this phone. Close other voice apps and try again.</string>
 </resources>

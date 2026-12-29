@@ -155,4 +155,24 @@
     <string name="icon_choose">तस्वीर चुनें</string>
     <string name="icon_reset">माइक्रोफ़ोन वापस</string>
     <string name="icon_failed">यह तस्वीर इस्तेमाल नहीं हो सकी।</string>
+    <string name="back">वापस</string>
+    <string name="name_title">आपका Minecraft नाम क्या है?</string>
+    <string name="name_hint">कॉल और ग्रुप में दोस्त आपको इसी नाम से देखेंगे।</string>
+    <string name="name_continue">आगे बढ़ें</string>
+    <string name="mode_title">आप कहाँ खेलते हैं?</string>
+    <string name="mode_server">सर्वर</string>
+    <string name="mode_server_hint">Horizon Voice plugin वाला Minecraft सर्वर। सर्वर का IP और पोर्ट चाहिए।</string>
+    <string name="mode_world">वर्ल्ड</string>
+    <string name="mode_world_hint">एक ही Wi-Fi पर दोस्तों के लिए खुला वर्ल्ड। न plugin, न IP चाहिए।</string>
+    <string name="world_title">इस Wi-Fi का वर्ल्ड</string>
+    <string name="world_host_button">मेरा वर्ल्ड होस्ट करें</string>
+    <string name="world_host_hint">यह फ़ोन वॉइस रूम चलाएगा। दोस्त अपने ऐप में आपका नाम (%1$s) लिखकर आपको ढूँढेंगे। फ़ोन को उसी Wi-Fi पर रखें।</string>
+    <string name="world_join_hint">या जो दोस्त वर्ल्ड होस्ट कर रहा है, उसका Minecraft नाम लिखकर जुड़ें।</string>
+    <string name="world_friend_name">दोस्त का Minecraft नाम</string>
+    <string name="world_join_button">दोस्त से जुड़ें</string>
+    <string name="home_world">वर्ल्ड</string>
+    <string name="home_world_host_hint">आप होस्ट हैं। इस Wi-Fi के दोस्त आपको %1$s नाम से ढूँढेंगे।</string>
+    <string name="home_world_join_hint">कनेक्ट करने पर इस Wi-Fi पर %1$s को ढूँढा जाएगा।</string>
+    <string name="err_world_not_found">इस Wi-Fi पर वह दोस्त नहीं मिला। क्या दोस्त होस्ट कर रहा है, उसी Wi-Fi पर है, और नाम की स्पेलिंग सही है?</string>
+    <string name="err_world_host_failed">इस फ़ोन पर वॉइस रूम शुरू नहीं हो सका। दूसरे वॉइस ऐप बंद करके फिर कोशिश करें।</string>
 </resources>

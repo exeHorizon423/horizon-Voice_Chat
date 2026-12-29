@@ -9,7 +9,18 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 
-class ServerConfig(val host: String, val tcpPort: Int, val udpPort: Int, val userName: String)
+/**
+ * Where to connect. [world] is "" for a Minecraft server, "host" when this phone runs a world's
+ * voice room, "join" when a friend's phone does ([friend] is that friend's name).
+ */
+class ServerConfig(
+    val host: String,
+    val tcpPort: Int,
+    val udpPort: Int,
+    val userName: String,
+    val world: String = "",
+    val friend: String = "",
+)
 
 /**
  * TCP control connection. Runs on its own threads, reconnects with back-off, and writes everything

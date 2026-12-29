@@ -242,16 +242,18 @@ fun errorText(code: String?): String = when (code) {
     "offline" -> stringResource(R.string.err_offline)
     "native_missing" -> stringResource(R.string.err_native)
     "service_failed" -> stringResource(R.string.err_service)
+    "world_not_found" -> stringResource(R.string.err_world_not_found)
+    "world_host_failed" -> stringResource(R.string.err_world_host_failed)
     else -> stringResource(R.string.err_generic)
 }
 
 @Composable
-fun ServerScreen(prefs: Prefs, onDone: () -> Unit) {
+fun ServerScreen(prefs: Prefs, onBack: () -> Unit, onDone: () -> Unit) {
     var host by rememberSaveable { mutableStateOf(prefs.host) }
     var tcp by rememberSaveable { mutableStateOf(prefs.tcpPort.toString()) }
     var udp by rememberSaveable { mutableStateOf(prefs.udpPort.toString()) }
     var udpEdited by rememberSaveable { mutableStateOf(false) }
-    var user by rememberSaveable { mutableStateOf(prefs.userName) }
+    val user = prefs.userName
     var checking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -282,12 +284,10 @@ fun ServerScreen(prefs: Prefs, onDone: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
         }
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(user, { user = it.trim() }, label = { Text(stringResource(R.string.server_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(20.dp))
         val tcpPort = tcp.toIntOrNull()
         val udpPort = udp.toIntOrNull()
-        val valid = host.isNotBlank() && user.isNotBlank() && tcpPort in 1..65535 && udpPort in 1..65535
+        val valid = host.isNotBlank() && tcpPort in 1..65535 && udpPort in 1..65535
         Button(
             enabled = valid && !checking,
             modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -301,7 +301,6 @@ fun ServerScreen(prefs: Prefs, onDone: () -> Unit) {
                         prefs.host = host
                         prefs.tcpPort = tcpPort!!
                         prefs.udpPort = udpPort!!
-                        prefs.userName = user
                         onDone()
                     } else {
                         error = code
@@ -313,5 +312,72 @@ fun ServerScreen(prefs: Prefs, onDone: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text(errorText(error), color = MaterialTheme.colorScheme.error)
         }
+        Spacer(Modifier.height(12.dp))
+        TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+    }
+}
+
+
+// ---------------------------------------------------------------- name, mode, world
+
+@Composable
+fun NameScreen(prefs: Prefs, onDone: () -> Unit) {
+    var user by rememberSaveable { mutableStateOf(prefs.userName) }
+    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
+        Text(stringResource(R.string.name_title), fontSize = 26.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.name_hint), color = Muted)
+        Spacer(Modifier.height(20.dp))
+        OutlinedTextField(user, { user = it.trim() }, label = { Text(stringResource(R.string.server_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(20.dp))
+        Button(
+            enabled = user.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            onClick = { prefs.userName = user; onDone() },
+        ) { Text(stringResource(R.string.name_continue)) }
+    }
+}
+
+@Composable
+fun ModeScreen(onServer: () -> Unit, onWorld: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
+        Text(stringResource(R.string.mode_title), fontSize = 26.sp)
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onServer, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.mode_server)) }
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.mode_server_hint), color = Muted)
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onWorld, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.mode_world)) }
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.mode_world_hint), color = Muted)
+    }
+}
+
+@Composable
+fun WorldScreen(prefs: Prefs, onBack: () -> Unit, onDone: () -> Unit) {
+    var friend by rememberSaveable { mutableStateOf(prefs.worldFriend) }
+    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
+        Text(stringResource(R.string.world_title), fontSize = 26.sp)
+        Spacer(Modifier.height(20.dp))
+        // This phone runs the voice room: friends type this phone's name to find it.
+        Button(
+            onClick = { prefs.worldRole = "host"; onDone() },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+        ) { Text(stringResource(R.string.world_host_button)) }
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.world_host_hint, prefs.userName), color = Muted)
+        Spacer(Modifier.height(28.dp))
+        // A friend's phone runs it: type that friend's name.
+        Text(stringResource(R.string.world_join_hint), color = Muted)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(friend, { friend = it.trim() }, label = { Text(stringResource(R.string.world_friend_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        Button(
+            enabled = friend.isNotBlank(),
+            onClick = { prefs.worldRole = "join"; prefs.worldFriend = friend; onDone() },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) { Text(stringResource(R.string.world_join_button)) }
+        Spacer(Modifier.height(12.dp))
+        TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
     }
 }

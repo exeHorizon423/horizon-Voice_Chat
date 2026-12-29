@@ -109,8 +109,26 @@ private fun HomeTab(prefs: Prefs, st: ClientState, onChangeServer: () -> Unit) {
     val ctx = LocalContext.current
     val connected = st.link == Link.CONNECTED
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(R.string.home_server), color = Muted)
-        Text(if (st.serverName.isNotBlank()) st.serverName else prefs.host, fontSize = 28.sp)
+        val world = prefs.effectiveMode == "world"
+        Text(stringResource(if (world) R.string.home_world else R.string.home_server), color = Muted)
+        Text(
+            when {
+                st.serverName.isNotBlank() -> st.serverName
+                world && prefs.worldRole == "join" -> prefs.worldFriend
+                world -> prefs.userName
+                else -> prefs.host
+            },
+            fontSize = 28.sp,
+        )
+        if (world) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (prefs.worldRole == "host") stringResource(R.string.home_world_host_hint, prefs.userName)
+                else stringResource(R.string.home_world_join_hint, prefs.worldFriend),
+                color = Muted,
+                textAlign = TextAlign.Center,
+            )
+        }
         Spacer(Modifier.height(8.dp))
         val (label, color) = when (st.link) {
             Link.CONNECTED -> stringResource(R.string.status_connected) to Good

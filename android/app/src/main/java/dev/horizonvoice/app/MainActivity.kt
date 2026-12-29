@@ -48,12 +48,13 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-enum class Stage { INTRO, LANGUAGE, PERMISSIONS, SERVER, MAIN }
+enum class Stage { INTRO, LANGUAGE, PERMISSIONS, NAME, MODE, SERVER, WORLD, MAIN }
 
 private fun nextStage(p: Prefs): Stage = when {
     !p.languageChosen -> Stage.LANGUAGE
     !p.permissionsDone -> Stage.PERMISSIONS
-    !p.hasServer -> Stage.SERVER
+    p.userName.isBlank() -> Stage.NAME
+    !p.hasServer -> Stage.MODE
     else -> Stage.MAIN
 }
 
@@ -79,11 +80,23 @@ fun AppRoot() {
             prefs.permissionsDone = true
             stage = nextStage(prefs)
         }
-        Stage.SERVER -> ServerScreen(prefs) { stage = Stage.MAIN }
+        Stage.NAME -> NameScreen(prefs) { stage = nextStage(prefs) }
+        Stage.MODE -> ModeScreen(
+            onServer = { stage = Stage.SERVER },
+            onWorld = { stage = Stage.WORLD },
+        )
+        Stage.SERVER -> ServerScreen(prefs, onBack = { stage = Stage.MODE }) {
+            prefs.mode = "server"
+            stage = Stage.MAIN
+        }
+        Stage.WORLD -> WorldScreen(prefs, onBack = { stage = Stage.MODE }) {
+            prefs.mode = "world"
+            stage = Stage.MAIN
+        }
         Stage.MAIN -> MainScreen(prefs, onChangeServer = {
             VoiceService.stop(ctx)
-            prefs.host = ""
-            stage = Stage.SERVER
+            prefs.resetTarget()
+            stage = Stage.MODE
         })
     }
 }
