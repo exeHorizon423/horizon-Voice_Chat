@@ -14,7 +14,7 @@
 <p align="center">
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-6d28d9?style=for-the-badge&labelColor=0b1e2d">
   <img alt="Paper 26.3" src="https://img.shields.io/badge/Paper-26.3-6d28d9?style=for-the-badge&labelColor=0b1e2d">
-  <img alt="Version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-6d28d9?style=for-the-badge&labelColor=0b1e2d">
+  <img alt="App 3.1 and plugin 0.3" src="https://img.shields.io/badge/app%203.1%20%C2%B7%20plugin%200.3-6d28d9?style=for-the-badge&labelColor=0b1e2d">
   <img alt="All rights reserved" src="https://img.shields.io/badge/licence-all%20rights%20reserved-6d28d9?style=for-the-badge&labelColor=0b1e2d">
 </p>
 
@@ -24,15 +24,23 @@
 
 ---
 
-## Preview
+## Server preview
+
+Screens from the app while it is connected to a Paper server.
 
 <p align="center">
-  <img src="docs/images/screen-home.png" width="23%">
-  <img src="docs/images/screen-players.png" width="23%">
-  <img src="docs/images/screen-friends.png" width="23%">
-  <img src="docs/images/screen-groups.png" width="23%">
+  <img src="docs/images/server-home.jpg" width="19%">
+  <img src="docs/images/server-players.jpg" width="19%">
+  <img src="docs/images/server-friends.jpg" width="19%">
+  <img src="docs/images/server-groups.jpg" width="19%">
+  <img src="docs/images/server-call.jpg" width="19%">
 </p>
-<p align="center"><sub>Home · Players · Friends · Groups</sub></p>
+<p align="center"><sub>Home · Players · Friends · Groups · A group call with player heads</sub></p>
+
+<p align="center">
+  <img src="docs/images/server-panel.jpg" width="70%">
+</p>
+<p align="center"><sub>The floating icon over the game: tap it for mute, leave, create group and join group</sub></p>
 
 ## What it is
 
@@ -49,13 +57,26 @@ Horizon Voice Chat has **two parts**:
 - 👥 **Group calls** for up to 20 people. Everyone hears everyone.
 - 🔒 **Group passwords.** Set one and only people who know it can join. No password means open to the whole server.
 - 🗂️ **Browse all groups** on the server, with member count and a lock mark.
-- 🙋 **Call screen like a real call:** you on top, everyone else below, a ring lights up around whoever speaks.
+- 🙋 **Call screen like a real call:** you on top, everyone else below, each with their **Minecraft head**, and a ring lights up around whoever speaks. Heads are fetched from the public skin service minotar.net (the player name is sent to it); without internet, or for a name with no account, a letter is shown instead.
 - 🔇 **Mute any person** and set their **volume from 0% to 200%**, just for you. It is remembered.
-- 🎈 **Floating icon** over the game: green connected, red not connected, amber connecting, grey muted. Tap for the call panel. Use your **own picture** if you like.
+- 🎈 **Floating icon** over the game: green connected, red not connected, amber connecting, grey muted. Tap it for a panel where you can **mute, leave, create a group** (name, optional password) and **join a group** (every group is listed as *Protected* or *Not protected*) without leaving the game. The app opens only when you press *Open app*. Use your **own picture** if you like.
 - 🎙️ **Voice-focused audio:** noise suppression, a speech gate, automatic gain and Opus. This reduces background noise, but we do **not** guarantee that all background noise is removed. Some may still come through.
 - 🔐 **Encrypted voice.** Works on **premium and cracked (offline-mode) servers**, with the **whitelist on or off**.
+- 🔊 **Plays on the loudspeaker by default**, with a **Voice volume** slider (100% to 300%) on Home and a Speaker / Earpiece button in calls.
+- ✅ **All permissions on one screen**, with an *Allow everything* button.
 - 🎮 **Game sound keeps playing** during calls.
 - 🌐 **English, Hindi and Bengali.**
+
+## Server mode and World mode
+
+After you enter your name the app asks where you play:
+
+| Mode | What it is | Status |
+|---|---|---|
+| **Server** | A Paper server with the Horizon Voice plugin. You enter its IP, TCP port and UDP port. | **Tested.** The plugin and the app are tested together against a real Paper 26.3 server in automatic tests, and on real phones. If you can join the server, you can connect. |
+| **World** | A world opened to friends on the **same Wi-Fi**. No plugin and no IP: one phone **hosts** the voice room, and friends type that host's Minecraft name to find it. | **Not fully tested.** The host and the search by name are covered by automatic tests on one machine only. We **cannot promise** that World mode connects on every phone or network. |
+
+World mode in short: the host presses *Host my world*; the others choose *World*, type the host's name and press Connect. Everyone must be on the same Wi-Fi or the host's hotspot. Some routers block phones from seeing each other (*client isolation*); if the friend is never found, try the hotspot of one phone. Groups, friends and passwords made in a World live on the host's phone and are separate from any server's.
 
 ## About background noise
 
@@ -181,22 +202,24 @@ Many hosts need you to add an extra *allocation* or *port* first, then use that 
 ## Install the app (phone)
 
 1. Install the APK. Allow *install unknown apps* if Android asks.
-2. Pick a language and allow the permissions it asks for.
-3. Enter the same values as in the config:
+2. Pick a language and allow the permissions on the one permissions screen (the *Allow everything* button walks through them).
+3. Type your exact Minecraft username. You are asked for it once.
+4. Choose **Server**, then enter the same values as in the config. Use the numeric IP and the two ports from your hosting panel; a name like `play.example.com` is not needed:
 
    | App field | Example |
    |---|---|
    | Server IP | `203.0.113.10` |
    | TCP port | `24454` |
    | UDP port | `24455` |
-   | Your name | your exact Minecraft username |
 
-4. Press **Connect**. On Home, **Voice link (UDP)** turns **ON** when voice really reaches the server. If it stays off, the UDP port is not open.
+   (For a world on your Wi-Fi choose **World** instead, see [Server mode and World mode](#server-mode-and-world-mode).)
+
+5. Press **Connect**. On Home, **Voice link (UDP)** turns **ON** when voice really reaches the server. If it stays off, the UDP port is not open.
 
 ## How to use
 
 - **Friends:** type a username and press **Add**. They must add you too, then you can call.
-- **Groups:** *New group* (optional password), or *Join* from the list of all groups. Enter the password if it has a lock.
+- **Groups:** *New group* (optional password), or *Join* from the list of all groups. Enter the password if it has a lock. The same two actions are on the floating icon's panel, so you can do them from inside the game.
 - **In a call:** next to each person use **Mute** or the **Volume** slider. Use the floating icon to mute or hang up without leaving the game.
 - **Icon picture:** Home → *Floating icon* → *Choose picture*.
 
@@ -209,6 +232,7 @@ Many hosts need you to add an extra *allocation* or *port* first, then use that 
 | Notifications and foreground service | Keep the call alive in the background |
 | Display over other apps | The floating icon (optional) |
 | Wake lock, Wi-Fi lock | Stop the phone sleeping during a call |
+| Wi-Fi multicast | Find a friend's World on the same Wi-Fi |
 | Ignore battery optimisation | Stop Android closing the app while you play |
 
 ## Problems?
