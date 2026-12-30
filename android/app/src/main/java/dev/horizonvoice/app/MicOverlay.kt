@@ -17,6 +17,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -46,13 +50,24 @@ class MicOverlay(context: Context) {
     private var panelSignature = ""
     private var panelClosedAt = 0L
 
-    /** Which page the panel shows: "main", "groups" (my groups) or "new" (pick people for a new group). */
+    /**
+     * Which page the panel shows: "main", "new" (name, password and people for a new group),
+     * "join" (every group on the server) or "pw" (the password of the group being joined).
+     */
     private var page = "main"
     private val picked = linkedSetOf<String>()
+    private var panelLp: WindowManager.LayoutParams? = null
+    private var newName = ""
+    private var newPass = ""
+    private var joinPass = ""
+    private var joinTarget: DirEntry? = null
+    private var pending = "" // "create", "enter" or "": what the server's next group answer belongs to
+    private var resultBase = 0L // groupResult nonce when the pending action was sent
 
     private val poll = object : Runnable {
         override fun run() {
             update()
+            handleGroupAnswer()
             refreshPanel()
             main.postDelayed(this, 500)
         }
@@ -228,6 +243,7 @@ class MicOverlay(context: Context) {
             container.addView(buildPanelContent())
             manager.addView(container, lp)
             panel = container
+            panelLp = lp
         } catch (_: Throwable) {
             panel = null
         }
@@ -238,6 +254,11 @@ class MicOverlay(context: Context) {
         panel = null
         page = "main"
         picked.clear()
+        newName = ""
+        newPass = ""
+        joinPass = ""
+        pending = ""
+        panelLp = null
         panelClosedAt = SystemClock.uptimeMillis()
         try { wm?.removeView(p) } catch (_: Throwable) {}
     }
@@ -255,7 +276,9 @@ class MicOverlay(context: Context) {
 
     private fun signature(): String {
         val st = VoiceHub.state.value
-        return listOf(st.link, st.call, st.room, st.ring, VoiceHub.muted.value, page, st.groups, st.players, picked.toList()).joinToString("|")
+        // While typing, the page must not be rebuilt under the player's fingers (it would lose the text).
+        if (page == "new" || page == "pw") return listOf(page, st.link, picked.toList(), st.groupResult?.nonce).joinToString("|")
+        return listOf(st.link, st.call, st.room, st.ring, VoiceHub.muted.value, page, st.groups, st.directory, st.players, picked.toList(), st.groupResult?.nonce).joinToString("|")
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(ctx).apply {
@@ -300,8 +323,9 @@ class MicOverlay(context: Context) {
     }
 
     private fun buildPanelContent(): View {
-        if (page == "groups") return buildGroupsPage()
         if (page == "new") return buildNewGroupPage()
+        if (page == "join") return buildJoinPage()
+        if (page == "pw") return buildPasswordPage()
         val st = VoiceHub.state.value
         val me = prefs.userName
         val client = VoiceHub.client
@@ -369,16 +393,32 @@ class MicOverlay(context: Context) {
             box.addView(space(6))
         }
         // Groups stay inside this panel; the app opens only when the player presses "Open app".
-        box.addView(row(
-            pill(ctx.getString(R.string.overlay_groups), 0xFF0F766E.toInt()) { goTo("groups") },
-            pill(ctx.getString(R.string.overlay_open), 0xFF334155.toInt()) { openApp(0) },
-        ))
+        if (!inCall) {
+            box.addView(row(
+                pill(ctx.getString(R.string.overlay_create_group), 0xFF0F766E.toInt()) { picked.clear(); newName = ""; newPass = ""; goTo("new") },
+                pill(ctx.getString(R.string.overlay_join_group), 0xFF16A34A.toInt()) { client?.groupList(); goTo("join") },
+            ))
+            box.addView(space(6))
+        }
+        box.addView(row(pill(ctx.getString(R.string.overlay_open), 0xFF334155.toInt()) { openApp(0) }))
         return box
     }
 
     private fun goTo(p: String) {
         page = p
+        setTyping(p == "new" || p == "pw")
         refreshPanelNow()
+    }
+
+    /** A window that must not take focus (so the game keeps working) cannot show a keyboard, so it takes focus only while typing. */
+    private fun setTyping(on: Boolean) {
+        val c = panel ?: return
+        val lp = panelLp ?: return
+        lp.flags = if (on) WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        @Suppress("DEPRECATION")
+        lp.softInputMode = if (on) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN else 0
+        try { wm?.updateViewLayout(c, lp) } catch (_: Throwable) {}
     }
 
     private fun panelBox() = LinearLayout(ctx).apply {
@@ -391,39 +431,38 @@ class MicOverlay(context: Context) {
         }
     }
 
-    /** My groups: start or join a call, or make a new group, without leaving the game. */
-    private fun buildGroupsPage(): View {
-        val st = VoiceHub.state.value
-        val client = VoiceHub.client
-        val box = panelBox()
-        val white = Color.WHITE
-        val muted = 0xFF9FB3C8.toInt()
-        box.addView(label(ctx.getString(R.string.overlay_groups), 16f, white, true))
-        box.addView(space(6))
-        if (st.groups.isEmpty()) {
-            box.addView(label(ctx.getString(R.string.overlay_no_groups), 13f, muted))
+    private fun field(hint: String, value: String, password: Boolean, onChange: (String) -> Unit) = EditText(ctx).apply {
+        this.hint = hint
+        setText(value)
+        setSelection(value.length)
+        textSize = 15f
+        setTextColor(Color.WHITE)
+        setHintTextColor(0xFF7C8DA0.toInt())
+        isSingleLine = true
+        inputType = InputType.TYPE_CLASS_TEXT or
+            (if (password) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+        setPadding(dp(10), dp(8), dp(10), dp(8))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(0xFF0B1F33.toInt())
+            setStroke(dp(1), 0xFF334155.toInt())
         }
-        for (g in st.groups.take(5)) {
-            val live = g.live.isNotEmpty()
-            box.addView(space(4))
-            box.addView(label(g.name + if (g.locked) "  \uD83D\uDD12" else "", 15f, white, true))
-            box.addView(row(
-                pill(ctx.getString(if (live) R.string.groups_join else R.string.groups_start), 0xFF16A34A.toInt()) {
-                    client?.groupJoin(g.id)
-                    goTo("main")
-                },
-            ))
-        }
-        if (st.groups.size > 5) box.addView(label(ctx.getString(R.string.overlay_more), 12f, muted))
-        box.addView(space(10))
-        box.addView(row(
-            pill(ctx.getString(R.string.overlay_back), 0xFF334155.toInt()) { goTo("main") },
-            pill(ctx.getString(R.string.overlay_new_group), 0xFF0F766E.toInt()) { picked.clear(); goTo("new") },
-        ))
-        return box
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun afterTextChanged(e: Editable?) { onChange(e?.toString().orEmpty()) }
+        })
     }
 
-    /** Tap names to add them, then Create. The group gets a ready-made name; rename it in the app. */
+    /** The server's last answer to something done on this page (for example "Wrong password"). */
+    private fun answerLine(box: LinearLayout) {
+        val r = VoiceHub.state.value.groupResult ?: return
+        if (r.nonce == resultBase || r.ok) return
+        box.addView(space(6))
+        box.addView(label(r.msg, 13f, 0xFFF87171.toInt()))
+    }
+
+    /** New group: a name and an optional password, and optionally people to add straight away. */
     private fun buildNewGroupPage(): View {
         val st = VoiceHub.state.value
         val client = VoiceHub.client
@@ -431,29 +470,123 @@ class MicOverlay(context: Context) {
         val box = panelBox()
         val white = Color.WHITE
         val muted = 0xFF9FB3C8.toInt()
-        box.addView(label(ctx.getString(R.string.overlay_new_group), 16f, white, true))
-        box.addView(label(ctx.getString(R.string.overlay_pick), 12f, muted))
+        box.addView(label(ctx.getString(R.string.overlay_create_group), 16f, white, true))
+        box.addView(space(8))
+        box.addView(field(ctx.getString(R.string.groups_name_hint), newName, false) { newName = it })
+        box.addView(space(6))
+        box.addView(field(ctx.getString(R.string.overlay_password_optional), newPass, true) { newPass = it })
         val others = st.players.filter { !it.name.equals(me, ignoreCase = true) && (it.online || it.inGame) }
-        if (others.isEmpty()) box.addView(label(ctx.getString(R.string.overlay_nobody), 13f, muted))
-        for (pl in others.take(6)) {
-            val on = pl.name in picked
-            box.addView(space(4))
-            box.addView(pill((if (on) "\u2713  " else "") + pl.name, if (on) 0xFF16A34A.toInt() else 0xFF334155.toInt()) {
-                if (on) picked.remove(pl.name) else picked.add(pl.name)
-                refreshPanelNow()
-            })
+        if (others.isNotEmpty()) {
+            box.addView(space(8))
+            box.addView(label(ctx.getString(R.string.overlay_pick), 12f, muted))
+            for (pl in others.take(4)) {
+                val on = pl.name in picked
+                box.addView(space(4))
+                box.addView(pill((if (on) "\u2713  " else "") + pl.name, if (on) 0xFF16A34A.toInt() else 0xFF334155.toInt()) {
+                    if (on) picked.remove(pl.name) else picked.add(pl.name)
+                    refreshPanelNow()
+                })
+            }
         }
-        if (others.size > 6) box.addView(label(ctx.getString(R.string.overlay_more), 12f, muted))
+        answerLine(box)
         box.addView(space(10))
         box.addView(row(
-            pill(ctx.getString(R.string.overlay_back), 0xFF334155.toInt()) { goTo("groups") },
+            pill(ctx.getString(R.string.overlay_back), 0xFF334155.toInt()) { goTo("main") },
             pill(ctx.getString(R.string.groups_create), 0xFF16A34A.toInt()) {
-                client?.groupCreate(ctx.getString(R.string.overlay_group_name, me), picked.toList())
-                picked.clear()
-                goTo("groups")
+                val name = newName.trim().ifEmpty { ctx.getString(R.string.overlay_group_name, me) }
+                resultBase = VoiceHub.state.value.groupResult?.nonce ?: 0L
+                pending = "create"
+                client?.groupCreate(name, picked.toList(), newPass)
             },
         ))
         return box
+    }
+
+    /** Every group on the server. Protected ones ask for the password; the others open straight away. */
+    private fun buildJoinPage(): View {
+        val st = VoiceHub.state.value
+        val client = VoiceHub.client
+        val box = panelBox()
+        val white = Color.WHITE
+        val muted = 0xFF9FB3C8.toInt()
+        val mine = st.groups.map { it.id }.toSet()
+        box.addView(label(ctx.getString(R.string.overlay_join_group), 16f, white, true))
+        box.addView(space(4))
+        if (st.directory.isEmpty()) box.addView(label(ctx.getString(R.string.groups_all_none), 13f, muted))
+        for (d in st.directory.take(6)) {
+            box.addView(space(6))
+            val tag = ctx.getString(if (d.locked) R.string.overlay_protected else R.string.overlay_not_protected)
+            val bg = if (d.locked) 0xFF7C2D12.toInt() else 0xFF14532D.toInt()
+            val line = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(bg) }
+                addView(label(d.name, 15f, white, true))
+                addView(label(tag + "  \u00B7  " + ctx.getString(R.string.groups_count, d.count), 12f, 0xFFD1D5DB.toInt()))
+                setOnClickListener {
+                    when {
+                        d.id in mine -> { client?.groupJoin(d.id); goTo("main") } // already a member: go straight to the voice
+                        d.locked -> { joinTarget = d; joinPass = ""; resultBase = st.groupResult?.nonce ?: 0L; goTo("pw") }
+                        else -> {
+                            resultBase = st.groupResult?.nonce ?: 0L
+                            pending = "enter:" + d.id
+                            client?.groupEnter(d.id, "")
+                        }
+                    }
+                }
+            }
+            box.addView(line)
+        }
+        if (st.directory.size > 6) box.addView(label(ctx.getString(R.string.overlay_more), 12f, muted))
+        answerLine(box)
+        box.addView(space(10))
+        box.addView(row(
+            pill(ctx.getString(R.string.overlay_back), 0xFF334155.toInt()) { goTo("main") },
+            pill(ctx.getString(R.string.groups_refresh), 0xFF0F766E.toInt()) { client?.groupList() },
+        ))
+        return box
+    }
+
+    private fun buildPasswordPage(): View {
+        val client = VoiceHub.client
+        val d = joinTarget
+        val box = panelBox()
+        box.addView(label(d?.name.orEmpty(), 16f, Color.WHITE, true))
+        box.addView(label(ctx.getString(R.string.overlay_protected), 12f, 0xFFFDBA74.toInt()))
+        box.addView(space(8))
+        box.addView(field(ctx.getString(R.string.overlay_password), joinPass, true) { joinPass = it })
+        answerLine(box)
+        box.addView(space(10))
+        box.addView(row(
+            pill(ctx.getString(R.string.overlay_back), 0xFF334155.toInt()) { goTo("join") },
+            pill(ctx.getString(R.string.groups_enter), 0xFF16A34A.toInt()) {
+                if (d != null) {
+                    resultBase = VoiceHub.state.value.groupResult?.nonce ?: 0L
+                    pending = "enter:" + d.id
+                    client?.groupEnter(d.id, joinPass)
+                }
+            },
+        ))
+        return box
+    }
+
+    /** The server answered a create or a join: on success carry on (join the voice, or show the list), on failure the page shows why. */
+    private fun handleGroupAnswer() {
+        if (pending.isEmpty()) return
+        val r = VoiceHub.state.value.groupResult ?: return
+        if (r.nonce == resultBase) return
+        val action = pending
+        pending = ""
+        if (!r.ok) return
+        val client = VoiceHub.client
+        if (action == "create") {
+            picked.clear()
+            client?.groupList()
+            goTo("join")
+        } else if (action.startsWith("enter:")) {
+            client?.groupJoin(action.removePrefix("enter:")) // joined as a member: now into the voice room
+            goTo("main")
+        }
     }
 
     private fun space(h: Int) = View(ctx).apply { layoutParams = LinearLayout.LayoutParams(1, dp(h)) }

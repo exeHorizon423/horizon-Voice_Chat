@@ -104,7 +104,7 @@
     <string name="groups_owner" formatted="true">মালিক: %1$s</string>
     <string name="groups_in_call" formatted="true">কলে আছে: %1$s</string>
     <string name="groups_join">কলে যোগ দিন</string>
-    <string name="groups_start">কল শুরু করুন</string>
+    <string name="groups_start">ভয়েসে যোগ দিন</string>
     <string name="groups_add_member">কাউকে যোগ করুন</string>
     <string name="groups_add_hint">প্লেয়ারের ইউজারনেম</string>
     <string name="groups_leave">গ্রুপ ছাড়ুন</string>
@@ -188,4 +188,10 @@
     <string name="overlay_no_groups">এখনও কোনো গ্রুপ নেই। নতুন গ্রুপ বানান।</string>
     <string name="overlay_more">আরও অ্যাপে দেখুন।</string>
     <string name="overlay_group_name">%1$s-এর গ্রুপ</string>
+    <string name="overlay_create_group">গ্রুপ তৈরি করুন</string>
+    <string name="overlay_join_group">গ্রুপে জয়েন করুন</string>
+    <string name="overlay_protected">সুরক্ষিত</string>
+    <string name="overlay_not_protected">সুরক্ষিত নয়</string>
+    <string name="overlay_password_optional">পাসওয়ার্ড (ঐচ্ছিক)</string>
+    <string name="overlay_password">পাসওয়ার্ড</string>
 </resources>

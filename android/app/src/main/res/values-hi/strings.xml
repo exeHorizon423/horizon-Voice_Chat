@@ -104,7 +104,7 @@
     <string name="groups_owner" formatted="true">मालिक: %1$s</string>
     <string name="groups_in_call" formatted="true">कॉल में: %1$s</string>
     <string name="groups_join">कॉल में जुड़ें</string>
-    <string name="groups_start">कॉल शुरू करें</string>
+    <string name="groups_start">वॉइस में जुड़ें</string>
     <string name="groups_add_member">व्यक्ति जोड़ें</string>
     <string name="groups_add_hint">खिलाड़ी का यूज़रनेम</string>
     <string name="groups_leave">ग्रुप छोड़ें</string>
@@ -188,4 +188,10 @@
     <string name="overlay_no_groups">अभी कोई ग्रुप नहीं। नया ग्रुप बनाएँ।</string>
     <string name="overlay_more">और ऐप में देखें।</string>
     <string name="overlay_group_name">%1$s का ग्रुप</string>
+    <string name="overlay_create_group">ग्रुप बनाएँ</string>
+    <string name="overlay_join_group">ग्रुप में जुड़ें</string>
+    <string name="overlay_protected">सुरक्षित</string>
+    <string name="overlay_not_protected">सुरक्षित नहीं</string>
+    <string name="overlay_password_optional">पासवर्ड (वैकल्पिक)</string>
+    <string name="overlay_password">पासवर्ड</string>
 </resources>
