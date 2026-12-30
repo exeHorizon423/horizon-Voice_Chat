@@ -181,4 +181,11 @@
     <string name="perm_autostart_switch">আমি চালু করেছি (বা আমার ফোনে নেই)</string>
     <string name="perm_mic_needed">আগে মাইক্রোফোনের অনুমতি দিন। এটা ছাড়া ভয়েস চলবে না।</string>
     <string name="server_example">উদাহরণ: IP 203.0.113.25, পোর্ট 24454, ভয়েস পোর্ট 24455। হোস্টিং প্যানেলের কনসোল থেকে পাওয়া সংখ্যার IP আর দুটো পোর্ট দিন। play.example.com-এর মতো নাম লাগবে না।</string>
+    <string name="overlay_back">পিছনে</string>
+    <string name="overlay_new_group">নতুন গ্রুপ</string>
+    <string name="overlay_pick">যাদের যোগ করবেন তাদের ট্যাপ করুন</string>
+    <string name="overlay_nobody">এখন আর কেউ অনলাইনে নেই।</string>
+    <string name="overlay_no_groups">এখনও কোনো গ্রুপ নেই। নতুন গ্রুপ বানান।</string>
+    <string name="overlay_more">আরও অ্যাপে দেখুন।</string>
+    <string name="overlay_group_name">%1$s-এর গ্রুপ</string>
 </resources>

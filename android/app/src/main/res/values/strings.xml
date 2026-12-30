@@ -181,4 +181,11 @@
     <string name="perm_autostart_switch">I turned it on (or my phone has none)</string>
     <string name="perm_mic_needed">Allow the microphone first. Voice cannot work without it.</string>
     <string name="server_example">Example: IP 203.0.113.25, port 24454, voice port 24455. Use the numeric IP and the two ports from your hosting panel\'s console. A name like play.example.com is not needed.</string>
+    <string name="overlay_back">Back</string>
+    <string name="overlay_new_group">New group</string>
+    <string name="overlay_pick">Tap the players to add</string>
+    <string name="overlay_nobody">Nobody else is online right now.</string>
+    <string name="overlay_no_groups">No groups yet. Make one with New group.</string>
+    <string name="overlay_more">More in the app.</string>
+    <string name="overlay_group_name">%1$s\'s group</string>
 </resources>

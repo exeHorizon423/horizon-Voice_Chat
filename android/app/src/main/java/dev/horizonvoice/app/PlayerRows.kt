@@ -99,11 +99,11 @@ fun PersonRow(name: String, slot: Int?, isMe: Boolean, prefs: Prefs, speaking: B
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(48.dp)
+                    Modifier.size(52.dp)
                         .border(BorderStroke(3.dp, if (speaking) Good else Muted.copy(alpha = 0.25f)), CircleShape)
                         .padding(4.dp).clip(CircleShape).background(Navy),
                     contentAlignment = Alignment.Center,
-                ) { Text(name.take(1).uppercase(), fontSize = 20.sp) }
+                ) { PlayerHead(name, 44.dp) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (isMe) name + " (" + stringResource(R.string.room_you) + ")" else name, fontSize = 18.sp)

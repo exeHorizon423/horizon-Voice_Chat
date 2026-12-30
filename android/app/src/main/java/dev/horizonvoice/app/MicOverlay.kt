@@ -46,6 +46,10 @@ class MicOverlay(context: Context) {
     private var panelSignature = ""
     private var panelClosedAt = 0L
 
+    /** Which page the panel shows: "main", "groups" (my groups) or "new" (pick people for a new group). */
+    private var page = "main"
+    private val picked = linkedSetOf<String>()
+
     private val poll = object : Runnable {
         override fun run() {
             update()
@@ -232,6 +236,8 @@ class MicOverlay(context: Context) {
     private fun hidePanel() {
         val p = panel ?: return
         panel = null
+        page = "main"
+        picked.clear()
         panelClosedAt = SystemClock.uptimeMillis()
         try { wm?.removeView(p) } catch (_: Throwable) {}
     }
@@ -249,7 +255,7 @@ class MicOverlay(context: Context) {
 
     private fun signature(): String {
         val st = VoiceHub.state.value
-        return listOf(st.link, st.call, st.room, st.ring, VoiceHub.muted.value).joinToString("|")
+        return listOf(st.link, st.call, st.room, st.ring, VoiceHub.muted.value, page, st.groups, st.players, picked.toList()).joinToString("|")
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(ctx).apply {
@@ -294,6 +300,8 @@ class MicOverlay(context: Context) {
     }
 
     private fun buildPanelContent(): View {
+        if (page == "groups") return buildGroupsPage()
+        if (page == "new") return buildNewGroupPage()
         val st = VoiceHub.state.value
         val me = prefs.userName
         val client = VoiceHub.client
@@ -360,9 +368,90 @@ class MicOverlay(context: Context) {
             ))
             box.addView(space(6))
         }
+        // Groups stay inside this panel; the app opens only when the player presses "Open app".
         box.addView(row(
-            pill(ctx.getString(R.string.overlay_groups), 0xFF0F766E.toInt()) { openApp(3) },
+            pill(ctx.getString(R.string.overlay_groups), 0xFF0F766E.toInt()) { goTo("groups") },
             pill(ctx.getString(R.string.overlay_open), 0xFF334155.toInt()) { openApp(0) },
+        ))
+        return box
+    }
+
+    private fun goTo(p: String) {
+        page = p
+        refreshPanelNow()
+    }
+
+    private fun panelBox() = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(0xF2102A43.toInt())
+            setStroke(dp(1), 0xFF2EC4B6.toInt())
+        }
+    }
+
+    /** My groups: start or join a call, or make a new group, without leaving the game. */
+    private fun buildGroupsPage(): View {
+        val st = VoiceHub.state.value
+        val client = VoiceHub.client
+        val box = panelBox()
+        val white = Color.WHITE
+        val muted = 0xFF9FB3C8.toInt()
+        box.addView(label(ctx.getString(R.string.overlay_groups), 16f, white, true))
+        box.addView(space(6))
+        if (st.groups.isEmpty()) {
+            box.addView(label(ctx.getString(R.string.overlay_no_groups), 13f, muted))
+        }
+        for (g in st.groups.take(5)) {
+            val live = g.live.isNotEmpty()
+            box.addView(space(4))
+            box.addView(label(g.name + if (g.locked) "  \uD83D\uDD12" else "", 15f, white, true))
+            box.addView(row(
+                pill(ctx.getString(if (live) R.string.groups_join else R.string.groups_start), 0xFF16A34A.toInt()) {
+                    client?.groupJoin(g.id)
+                    goTo("main")
+                },
+            ))
+        }
+        if (st.groups.size > 5) box.addView(label(ctx.getString(R.string.overlay_more), 12f, muted))
+        box.addView(space(10))
+        box.addView(row(
+            pill(ctx.getString(R.string.overlay_back), 0xFF334155.toInt()) { goTo("main") },
+            pill(ctx.getString(R.string.overlay_new_group), 0xFF0F766E.toInt()) { picked.clear(); goTo("new") },
+        ))
+        return box
+    }
+
+    /** Tap names to add them, then Create. The group gets a ready-made name; rename it in the app. */
+    private fun buildNewGroupPage(): View {
+        val st = VoiceHub.state.value
+        val client = VoiceHub.client
+        val me = prefs.userName
+        val box = panelBox()
+        val white = Color.WHITE
+        val muted = 0xFF9FB3C8.toInt()
+        box.addView(label(ctx.getString(R.string.overlay_new_group), 16f, white, true))
+        box.addView(label(ctx.getString(R.string.overlay_pick), 12f, muted))
+        val others = st.players.filter { !it.name.equals(me, ignoreCase = true) && (it.online || it.inGame) }
+        if (others.isEmpty()) box.addView(label(ctx.getString(R.string.overlay_nobody), 13f, muted))
+        for (pl in others.take(6)) {
+            val on = pl.name in picked
+            box.addView(space(4))
+            box.addView(pill((if (on) "\u2713  " else "") + pl.name, if (on) 0xFF16A34A.toInt() else 0xFF334155.toInt()) {
+                if (on) picked.remove(pl.name) else picked.add(pl.name)
+                refreshPanelNow()
+            })
+        }
+        if (others.size > 6) box.addView(label(ctx.getString(R.string.overlay_more), 12f, muted))
+        box.addView(space(10))
+        box.addView(row(
+            pill(ctx.getString(R.string.overlay_back), 0xFF334155.toInt()) { goTo("groups") },
+            pill(ctx.getString(R.string.groups_create), 0xFF16A34A.toInt()) {
+                client?.groupCreate(ctx.getString(R.string.overlay_group_name, me), picked.toList())
+                picked.clear()
+                goTo("groups")
+            },
         ))
         return box
     }
