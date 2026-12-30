@@ -136,6 +136,14 @@ public final class HorizonVoicePlugin extends JavaPlugin implements PlayerDirect
         getServer().getScheduler().runTaskLater(this, () -> {
             if (p.isOnline()) {
                 p.sendMessage(setupMessage(p));
+                // The chat is hidden until it is opened, so tell the player to open it.
+                p.showTitle(net.kyori.adventure.title.Title.title(
+                        Component.text("Voice chat", NamedTextColor.YELLOW),
+                        Component.text("Open the chat to see the setup details", NamedTextColor.WHITE),
+                        net.kyori.adventure.title.Title.Times.times(
+                                java.time.Duration.ofMillis(500),
+                                java.time.Duration.ofSeconds(6),
+                                java.time.Duration.ofMillis(1000))));
             }
         }, 40L);
     }
