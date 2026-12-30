@@ -67,16 +67,9 @@ Horizon Voice Chat has **two parts**:
 - 🎮 **Game sound keeps playing** during calls.
 - 🌐 **English, Hindi and Bengali.**
 
-## Server mode and World mode
+## How it connects
 
-After you enter your name the app asks where you play:
-
-| Mode | What it is | Status |
-|---|---|---|
-| **Server** | A Paper server with the Horizon Voice plugin. You enter its IP, TCP port and UDP port. | **Tested.** The plugin and the app are tested together against a real Paper 26.3 server in automatic tests, and on real phones. If you can join the server, you can connect. |
-| **World** | A world opened to friends on the **same Wi-Fi**. No plugin and no IP: one phone **hosts** the voice room, and friends type that host's Minecraft name to find it. | **Not fully tested.** The host and the search by name are covered by automatic tests on one machine only. We **cannot promise** that World mode connects on every phone or network. |
-
-World mode in short: the host presses *Host my world*; the others choose *World*, type the host's name and press Connect. Everyone must be on the same Wi-Fi or the host's hotspot. Some routers block phones from seeing each other (*client isolation*); if the friend is never found, try the hotspot of one phone. Groups, friends and passwords made in a World live on the host's phone and are separate from any server's.
+The app connects to a **Paper server with the Horizon Voice plugin**. You enter its IP, TCP port and UDP port and your Minecraft name. This is **tested**: the plugin and the app are tested together against a real Paper 26.3 server in automatic tests, and on real phones. If you can join the server, you can connect.
 
 ## About background noise
 
@@ -169,7 +162,7 @@ Only these things have to be in place:
 
 ## Install the plugin (server)
 
-**1. Upload the jar.** Copy `HorizonVoice-0.3.0.jar` into the server's `plugins` folder and start the server once. It creates `plugins/HorizonVoice/config.yml`.
+**1. Upload the jar.** Copy `HorizonVoice-0.3.1.jar` into the server's `plugins` folder and start the server once. It creates `plugins/HorizonVoice/config.yml`.
 
 **2. Choose two ports.** The plugin needs one **TCP** port and one **UDP** port. They can be different numbers.
 
@@ -199,14 +192,23 @@ Many hosts need you to add an extra *allocation* or *port* first, then use that 
 
 **5. Restart and check.** Restart the server and run `/horizonvoice status`.
 
-**6. Names.** The voice app logs in with the player's name. The server must know that name (see [What the server needs](#what-the-server-needs)). You do **not** have to turn the whitelist on.
+**6. Setup message for new players.** The first time a player joins, the plugin shows **only that player** a short message: the app link (yellow, click to open), then **IP**, **TCP port** and **UDP port** (click a value to copy it). Players who already joined can type `/voice` at any time (no op needed). Optional keys in `config.yml`:
+
+```yaml
+app-name: "Horizon Voice Chat"
+app-url: "https://github.com/exeHorizon423/horizon-Voice_Chat"
+show-to-new-players: true
+```
+
+If `public-ip` is empty or a placeholder, the address the player joined with is shown. Bedrock players through Geyser may see plain text instead of clickable text (not tested).
+
+**7. Names.** The voice app logs in with the player's name. The server must know that name (see [What the server needs](#what-the-server-needs)). You do **not** have to turn the whitelist on.
 
 ## Install the app (phone)
 
 1. Install the APK. Allow *install unknown apps* if Android asks.
 2. Pick a language and allow the permissions on the one permissions screen (the *Allow everything* button walks through them).
-3. Type your exact Minecraft username. You are asked for it once.
-4. Choose **Server**, then enter the same values as in the config. Use the numeric IP and the two ports from your hosting panel; a name like `play.example.com` is not needed:
+3. On the server screen enter your exact Minecraft username and the same values as in the config. Use the numeric IP and the two ports from your hosting panel; a name like `play.example.com` is not needed:
 
    | App field | Example |
    |---|---|
@@ -214,9 +216,7 @@ Many hosts need you to add an extra *allocation* or *port* first, then use that 
    | TCP port | `24454` |
    | UDP port | `24455` |
 
-   (For a world on your Wi-Fi choose **World** instead, see [Server mode and World mode](#server-mode-and-world-mode).)
-
-5. Press **Connect**. On Home, **Voice link (UDP)** turns **ON** when voice really reaches the server. If it stays off, the UDP port is not open.
+4. Press **Connect**. On Home, **Voice link (UDP)** turns **ON** when voice really reaches the server. If it stays off, the UDP port is not open.
 
 ## How to use
 
@@ -234,7 +234,6 @@ Many hosts need you to add an extra *allocation* or *port* first, then use that 
 | Notifications and foreground service | Keep the call alive in the background |
 | Display over other apps | The floating icon (optional) |
 | Wake lock, Wi-Fi lock | Stop the phone sleeping during a call |
-| Wi-Fi multicast | Find a friend's World on the same Wi-Fi |
 | Ignore battery optimisation | Stop Android closing the app while you play |
 
 ## Problems?
