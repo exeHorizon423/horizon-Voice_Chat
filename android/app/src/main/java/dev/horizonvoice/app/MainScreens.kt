@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Slider
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -161,6 +162,9 @@ private fun HomeTab(prefs: Prefs, st: ClientState, onChangeServer: () -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
         IconCard(prefs)
+        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(12.dp))
+        VolumeCard(prefs)
         Spacer(Modifier.height(12.dp))
         DiagnosticsCard()
         Spacer(Modifier.height(8.dp))
@@ -398,6 +402,28 @@ private fun IconCard(prefs: Prefs) {
                     Text(stringResource(R.string.icon_reset))
                 }
             }
+        }
+    }
+}
+
+
+/** One slider that makes every voice louder, for phones or friends that are too quiet. */
+@Composable
+private fun VolumeCard(prefs: Prefs) {
+    var gain by remember { mutableStateOf(prefs.voiceGain) }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.voice_volume_title), fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Text((gain * 100).toInt().toString() + "%", fontSize = 14.sp)
+            }
+            Slider(
+                value = gain,
+                onValueChange = { gain = it; VoiceHub.masterGain = it },
+                onValueChangeFinished = { prefs.voiceGain = gain },
+                valueRange = 1f..3f,
+            )
+            Text(stringResource(R.string.voice_volume_hint), color = Muted, fontSize = 12.sp)
         }
     }
 }

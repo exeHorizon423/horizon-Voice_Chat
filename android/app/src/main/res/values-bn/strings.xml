@@ -194,4 +194,6 @@
     <string name="overlay_not_protected">সুরক্ষিত নয়</string>
     <string name="overlay_password_optional">পাসওয়ার্ড (ঐচ্ছিক)</string>
     <string name="overlay_password">পাসওয়ার্ড</string>
+    <string name="voice_volume_title">ভয়েসের ভলিউম</string>
+    <string name="voice_volume_hint">বন্ধুদের আওয়াজ কম মনে হলে বাড়ান। ১০০%-এর বেশি হলে জোরে হয়, তবে কর্কশ হতে পারে। কলের ভেতরে স্পিকার বোতাম দিয়ে লাউডস্পিকার আর ইয়ারপিস বদলানো যায়।</string>
 </resources>

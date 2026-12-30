@@ -194,4 +194,6 @@
     <string name="overlay_not_protected">सुरक्षित नहीं</string>
     <string name="overlay_password_optional">पासवर्ड (वैकल्पिक)</string>
     <string name="overlay_password">पासवर्ड</string>
+    <string name="voice_volume_title">वॉइस वॉल्यूम</string>
+    <string name="voice_volume_hint">दोस्तों की आवाज़ धीमी लगे तो बढ़ाएँ। 100% से ऊपर तेज़ होती है, पर बिगड़ सकती है। कॉल में स्पीकर बटन से लाउडस्पीकर और इयरपीस बदलें।</string>
 </resources>

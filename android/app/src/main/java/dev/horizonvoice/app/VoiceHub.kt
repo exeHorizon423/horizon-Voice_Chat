@@ -57,7 +57,12 @@ data class VoiceStats(val loss: Double = 0.0, val speaking: Boolean = false, val
 object VoiceHub {
     val state = MutableStateFlow(ClientState())
     val muted = MutableStateFlow(false)
-    val speaker = MutableStateFlow(false)
+    /** true = loudspeaker (the phone's media output, loud); false = the ear speaker used for phone calls. */
+    val speaker = MutableStateFlow(true)
+
+    /** How much louder than normal all voices are played (1 = as received). Read by the playback loop. */
+    @Volatile
+    var masterGain = 1f
     val stats = MutableStateFlow(VoiceStats())
     val callSeconds = MutableStateFlow(0)
     val diag = MutableStateFlow(Diag())

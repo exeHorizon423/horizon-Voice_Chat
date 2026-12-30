@@ -44,6 +44,11 @@ class Prefs(context: Context) {
         set(v) = p.edit().putString("language_tag", v).apply()
 
     /** Where the floating microphone icon was left (screen pixels); -1 = not moved yet. */
+    /** Voice volume boost, 1.0 to 3.0. */
+    var voiceGain: Float
+        get() = p.getFloat("voice_gain", 1f).coerceIn(1f, 3f)
+        set(v) = p.edit().putFloat("voice_gain", v).apply()
+
     var overlayX: Int
         get() = p.getInt("overlay_x", -1)
         set(v) = p.edit().putInt("overlay_x", v).apply()

@@ -178,6 +178,7 @@ class VoiceService : Service() {
 
     private fun beginClient(cfg: ServerConfig) {
         host = cfg.host
+        VoiceHub.masterGain = Prefs(this).voiceGain
         if (!NativeCore.loaded) {
             VoiceHub.state.value = ClientState(link = Link.FAILED, error = "native_missing")
             stopSelf()
@@ -304,12 +305,15 @@ class VoiceService : Service() {
         while (audioRunning.get()) {
             val gen = deviceGeneration.get()
             var track: AudioTrack? = null
+            // Loudspeaker: play as media, which uses the loud speaker and the normal volume keys. The phone-call
+            // route (earpiece, call volume) is only for holding the phone to the ear.
+            val loud = VoiceHub.speaker.value
             try {
                 val min = AudioTrack.getMinBufferSize(NativeCore.SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setUsage(if (loud) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_VOICE_COMMUNICATION)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build(),
                     )
@@ -318,8 +322,12 @@ class VoiceService : Service() {
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
                 track.play()
-                while (audioRunning.get() && gen == deviceGeneration.get()) {
+                while (audioRunning.get() && gen == deviceGeneration.get() && loud == VoiceHub.speaker.value) {
                     NativeCore.nativePullPlayback(VoiceHub.core, buf, buf.size)
+                    val gain = VoiceHub.masterGain
+                    if (gain > 1.001f) {
+                        for (i in buf.indices) buf[i] = (buf[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
+                    }
                     // A blocking write paces this loop at real time (20 ms per frame).
                     if (track.write(buf, 0, buf.size) < 0) break
                 }
