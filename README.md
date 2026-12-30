@@ -92,7 +92,7 @@ What helps most:
 
 Works with **Minecraft Rust Edition (Horizon Launcher)** and **Java Edition**, with any launcher. The only condition is that you can join a **Paper 26.3** server.
 
-The voice app is a **separate Android app**. It does not open, change or read the game. It only talks to the **plugin on your Paper server**, so it does not matter which launcher you play with. What matters: you join **your Paper 26.3 server** with the **same username**, and you type that same name in the voice app. The game can run on the same phone, or on a PC while the voice app runs on the phone.
+The voice app is a **separate Android app, not a mod**. It does not open, change or read the game. It only talks to the **plugin on your Paper server**, so it does not matter which launcher you play with. What matters: you join **your Paper 26.3 server** with the **same username**, and you type that same name in the voice app. The game can run on the same phone, or on a PC while the voice app runs on the phone.
 
 **Rust Edition launchers**
 
@@ -144,9 +144,11 @@ Minecraft Java 26.3 in Rust, on a phone or tablet. These are open-source project
 
 ### Bedrock Edition
 
-> **Bedrock is not supported and has not been tested.** There is no guarantee that Horizon Voice Chat works on Bedrock.
->
-> If you still want to try it: install the app on your phone, join your Paper server with the help of **[GeyserMC](https://geysermc.org)** (a separate project, usually with Floodgate), and test it yourself. Names that come through Geyser or Floodgate can differ from the name the server knows, so voice login may fail. Do this **at your own risk**.
+Horizon Voice Chat is **only an app. It is not a mod** and it does not touch the game, so it does not care which edition you play. The only thing that has to be set up is the **plugin on the Paper server**.
+
+Bedrock players can join a Paper server through **[GeyserMC](https://geysermc.org)** (a separate project, usually together with Floodgate). So a Bedrock player who joins your Paper server this way should also be able to connect the **voice app** to the same plugin and talk, the same as everyone else.
+
+> **We have not tested this ourselves, so we cannot promise it.** One thing can get in the way: names that come through Geyser or Floodgate can differ from the name the server knows (Floodgate often adds a prefix to Bedrock names). The voice login matches **the exact name the server knows**, so if it says *not allowed to connect*, type the name exactly as it appears on the server. Everything about GeyserMC is outside our control. Do it **at your own risk**.
 
 ## What the server needs
 
