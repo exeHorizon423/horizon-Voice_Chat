@@ -35,15 +35,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -153,13 +156,22 @@ private fun openSafely(ctx: Context, vararg intents: Intent) {
 fun PermissionsScreen(onDone: () -> Unit) {
     val ctx = LocalContext.current
     val steps = remember { Step.values().filter { it != Step.NOTIF || Build.VERSION.SDK_INT >= 33 } }
-    var index by rememberSaveable { mutableStateOf(0) }
     var autostartDone by rememberSaveable { mutableStateOf(false) }
-    var tick by remember { mutableStateOf(0) } // bumped on resume to re-read permission state
+    var tick by remember { mutableStateOf(0) } // bumped whenever a permission may have changed
+    var resumes by remember { mutableStateOf(0) } // bumped only when the user comes back to this screen
+    var inFlight by remember { mutableStateOf(false) } // a system dialog or settings page is open right now
+    var auto by rememberSaveable { mutableStateOf(false) } // "Allow everything" is walking through the steps
+    val tried = remember { mutableStateListOf<Step>() }
 
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) tick++ }
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) {
+                inFlight = false
+                tick++
+                resumes++
+            }
+        }
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
@@ -167,62 +179,121 @@ fun PermissionsScreen(onDone: () -> Unit) {
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
 
-    val step = steps[index]
-    val ok = remember(tick, index, autostartDone) { granted(ctx, step, autostartDone) }
-    val (title, body) = when (step) {
-        Step.MIC -> R.string.perm_mic_title to R.string.perm_mic_body
-        Step.NOTIF -> R.string.perm_notif_title to R.string.perm_notif_body
-        Step.OVERLAY -> R.string.perm_overlay_title to R.string.perm_overlay_body
-        Step.BATTERY -> R.string.perm_battery_title to R.string.perm_battery_body
-        Step.AUTOSTART -> R.string.perm_autostart_title to R.string.perm_autostart_body
+    fun request(step: Step) {
+        inFlight = true
+        when (step) {
+            Step.MIC -> micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            Step.NOTIF -> if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            Step.OVERLAY -> openSafely(
+                ctx,
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")),
+            )
+            Step.BATTERY -> openSafely(
+                ctx,
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            )
+            Step.AUTOSTART -> {
+                inFlight = false
+                openSafely(ctx, *autostartIntents(ctx))
+            }
+        }
     }
 
-    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("${index + 1} / ${steps.size}", color = Muted)
-        Spacer(Modifier.height(16.dp))
-        Text(stringResource(title), fontSize = 24.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(body), color = Muted, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(24.dp))
-        if (ok) {
-            Text(stringResource(R.string.perm_granted), color = Good, fontSize = 18.sp)
+    // "Allow everything": open the next missing step; when the user comes back, open the one after.
+    // Each step is tried once, so a "no" never loops. Autostart is left to its own switch.
+    LaunchedEffect(resumes, auto) {
+        if (!auto || inFlight) return@LaunchedEffect
+        val next = steps.firstOrNull { it != Step.AUTOSTART && it !in tried && !granted(ctx, it, autostartDone) }
+        if (next == null) {
+            auto = false
         } else {
-            Button(
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                onClick = {
-                    when (step) {
-                        Step.MIC -> micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        Step.NOTIF -> if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        Step.OVERLAY -> openSafely(
-                            ctx,
-                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")),
-                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")),
-                        )
-                        Step.BATTERY -> openSafely(
-                            ctx,
-                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")),
-                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-                        )
-                        Step.AUTOSTART -> {
-                            openSafely(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
-                            autostartDone = true
-                        }
-                    }
-                },
-            ) { Text(stringResource(if (step == Step.MIC || step == Step.NOTIF) R.string.perm_allow else R.string.perm_open_settings)) }
-        }
-        Spacer(Modifier.height(16.dp))
-        val last = index == steps.size - 1
-        Button(
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            enabled = ok || step != Step.MIC, // the microphone is the one thing voice cannot work without
-            onClick = { if (last) onDone() else index++ },
-        ) { Text(stringResource(if (last) R.string.finish else R.string.next)) }
-        if (!ok && step != Step.MIC) {
-            TextButton(onClick = { if (last) onDone() else index++ }) { Text(stringResource(R.string.skip)) }
+            tried.add(next)
+            request(next)
         }
     }
+
+    val allOk = remember(tick, autostartDone) { steps.all { granted(ctx, it, autostartDone) } }
+    val micOk = remember(tick) { granted(ctx, Step.MIC, autostartDone) }
+
+    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.perm_all_title), fontSize = 24.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.perm_all_hint), color = Muted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(16.dp))
+        if (!allOk) {
+            Button(
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                onClick = { tried.clear(); auto = true },
+            ) { Text(stringResource(R.string.perm_all_button)) }
+            Spacer(Modifier.height(16.dp))
+        }
+        for (step in steps) {
+            val ok = remember(tick, autostartDone) { granted(ctx, step, autostartDone) }
+            val (title, body) = when (step) {
+                Step.MIC -> R.string.perm_mic_title to R.string.perm_mic_body
+                Step.NOTIF -> R.string.perm_notif_title to R.string.perm_notif_body
+                Step.OVERLAY -> R.string.perm_overlay_title to R.string.perm_overlay_body
+                Step.BATTERY -> R.string.perm_battery_title to R.string.perm_battery_body
+                Step.AUTOSTART -> R.string.perm_autostart_title to R.string.perm_autostart_body
+            }
+            Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(title), fontSize = 18.sp, modifier = Modifier.weight(1f))
+                        if (ok) Text(stringResource(R.string.perm_granted), color = Good)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(body), color = Muted, fontSize = 14.sp)
+                    if (step == Step.AUTOSTART) {
+                        // Android itself has no such setting: only some phone makers add one. There is nothing the
+                        // app can read, so the switch records that the user did it (or that the phone has none).
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = { request(step) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.perm_open_settings))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.perm_autostart_switch), modifier = Modifier.weight(1f))
+                            Switch(checked = autostartDone, onCheckedChange = { autostartDone = it })
+                        }
+                    } else if (!ok) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = { request(step) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(if (step == Step.MIC || step == Step.NOTIF) R.string.perm_allow else R.string.perm_open_settings))
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            enabled = micOk, // the microphone is the one thing voice cannot work without
+            onClick = onDone,
+        ) { Text(stringResource(R.string.finish)) }
+        if (!micOk) {
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.perm_mic_needed), color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
 }
+
+/**
+ * Where some phone makers keep their "Autostart" page. These are the well-known pages of those
+ * makers' settings apps; the last entry is the app's own settings page, which every phone has.
+ */
+private fun autostartIntents(ctx: Context): Array<Intent> = arrayOf(
+    Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+    Intent().setClassName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+    Intent().setClassName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+    Intent().setClassName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+    Intent().setClassName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")),
+)
 
 // ---------------------------------------------------------------- server
 
@@ -260,6 +331,8 @@ fun ServerScreen(prefs: Prefs, onBack: () -> Unit, onDone: () -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
         Text(stringResource(R.string.server_title), fontSize = 26.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.server_example), color = Muted, fontSize = 14.sp)
         Spacer(Modifier.height(20.dp))
         OutlinedTextField(host, { host = it.trim() }, label = { Text(stringResource(R.string.server_ip)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))

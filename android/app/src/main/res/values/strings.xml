@@ -17,8 +17,8 @@
     <string name="perm_overlay_body">Shows a small microphone icon over the game so you can see if you are live or muted. Turn on Horizon Voice on the next screen.</string>
     <string name="perm_battery_title">Run in the background</string>
     <string name="perm_battery_body">Choose Allow or Unrestricted so Android does not close the app while you play. Without this the voice can stop when the game opens.</string>
-    <string name="perm_autostart_title">Auto-start and keep alive</string>
-    <string name="perm_autostart_body">Some phones (Xiaomi, Oppo, Vivo, Realme, Samsung) close apps on their own. In the next screen allow Autostart, set battery to No restrictions, and lock the app in recent apps.</string>
+    <string name="perm_autostart_title">Autostart (only some phones)</string>
+    <string name="perm_autostart_body">Android itself has no Autostart setting. Only some phone makers add one (Xiaomi, Oppo, Realme, Vivo, Huawei). Open the page, switch Horizon Voice on, then turn the switch below. If your phone has no such page, just turn the switch.</string>
     <string name="server_title">Connect to your server</string>
     <string name="server_ip">Server IP</string>
     <string name="server_tcp">Port (TCP)</string>
@@ -175,4 +175,10 @@
     <string name="home_world_join_hint">Looks for %1$s on this Wi-Fi when you connect.</string>
     <string name="err_world_not_found">Could not find that friend on this Wi-Fi. Is the friend hosting, on the same Wi-Fi, and spelled right?</string>
     <string name="err_world_host_failed">Could not start the voice room on this phone. Close other voice apps and try again.</string>
+    <string name="perm_all_title">Allow what the app needs</string>
+    <string name="perm_all_hint">Everything is on this one screen. Press the big button and Android will ask one thing after another, or use the button on each card.</string>
+    <string name="perm_all_button">Allow everything</string>
+    <string name="perm_autostart_switch">I turned it on (or my phone has none)</string>
+    <string name="perm_mic_needed">Allow the microphone first. Voice cannot work without it.</string>
+    <string name="server_example">Example: IP 203.0.113.25, port 24454, voice port 24455. Use the numeric IP and the two ports from your hosting panel\'s console. A name like play.example.com is not needed.</string>
 </resources>
