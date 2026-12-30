@@ -33,9 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -59,9 +57,6 @@ class VoiceService : Service() {
     private var previousMode = AudioManager.MODE_NORMAL
     private var inCall = false
     private var host = ""
-    private var starting = false
-    private var lanHost: LanHost? = null
-    private var multicastLock: WifiManager.MulticastLock? = null
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) { deviceGeneration.incrementAndGet() }
@@ -89,8 +84,6 @@ class VoiceService : Service() {
                     tcpPort = intent.getIntExtra(EXTRA_TCP, 24454),
                     udpPort = intent.getIntExtra(EXTRA_UDP, 24455),
                     userName = intent.getStringExtra(EXTRA_NAME).orEmpty(),
-                    world = intent.getStringExtra(EXTRA_WORLD).orEmpty(),
-                    friend = intent.getStringExtra(EXTRA_FRIEND).orEmpty(),
                 ),
             )
             ACTION_STOP -> { stopSelf() }
@@ -122,68 +115,20 @@ class VoiceService : Service() {
             return
         }
         VoiceHub.diag.value = VoiceHub.diag.value.copy(serviceRunning = true, error = null)
-        if (VoiceHub.client != null || starting) return // already running
-        starting = true
+        if (VoiceHub.client != null) return // already running
 
+        host = cfg.host
         acquireLocks()
         VoiceHub.diag.value = VoiceHub.diag.value.copy(
             wakeLock = wakeLock?.isHeld == true,
             wifiLock = wifiLock?.isHeld == true,
         )
-        if (cfg.world.isEmpty()) {
-            beginClient(cfg)
-            return
-        }
-        // A world on this Wi-Fi: either this phone runs the room, or it looks for the friend's phone.
-        VoiceHub.state.value = ClientState(link = Link.CONNECTING)
-        scope.launch {
-            val resolved = withContext(Dispatchers.IO) { resolveWorld(cfg) }
-            if (resolved == null) {
-                starting = false
-                stopSelf()
-            } else {
-                Handler(Looper.getMainLooper()).post { if (scope.isActive) beginClient(resolved) }
-            }
-        }
-    }
-
-    /** Starts the room (host) or finds it (join). On failure the reason is put on [VoiceHub.state]. */
-    private fun resolveWorld(cfg: ServerConfig): ServerConfig? {
-        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        try {
-            multicastLock = wm.createMulticastLock("horizonvoice:lan").apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-        } catch (_: Throwable) {
-            // discovery may still work without it
-        }
-        if (cfg.world == "host") {
-            val h = LanHost(java.io.File(filesDir, "world"), cfg.userName.trim())
-            if (!h.start()) {
-                h.close()
-                VoiceHub.state.value = ClientState(link = Link.FAILED, error = "world_host_failed")
-                return null
-            }
-            lanHost = h
-            return ServerConfig("127.0.0.1", h.tcpPort, h.udpPort, cfg.userName)
-        }
-        val found = LanDiscovery.find(cfg.friend)
-        if (found == null) {
-            VoiceHub.state.value = ClientState(link = Link.FAILED, error = "world_not_found")
-            return null
-        }
-        return ServerConfig(found.address.hostAddress.orEmpty(), found.tcpPort, found.udpPort, cfg.userName)
-    }
-
-    private fun beginClient(cfg: ServerConfig) {
-        host = cfg.host
-        VoiceHub.masterGain = Prefs(this).voiceGain
         if (!NativeCore.loaded) {
             VoiceHub.state.value = ClientState(link = Link.FAILED, error = "native_missing")
             stopSelf()
             return
         }
+        VoiceHub.masterGain = Prefs(this).voiceGain
         val core = NativeCore.nativeCreate()
         if (core == 0L) {
             VoiceHub.state.value = ClientState(link = Link.FAILED, error = "native_missing")
@@ -422,9 +367,6 @@ class VoiceService : Service() {
         }
         try { wakeLock?.release() } catch (_: Throwable) {}
         try { wifiLock?.release() } catch (_: Throwable) {}
-        try { multicastLock?.release() } catch (_: Throwable) {}
-        try { lanHost?.close() } catch (_: Throwable) {}
-        lanHost = null
         // Keep a failure visible: if we stopped because something broke, the user must see why.
         if (VoiceHub.state.value.link != Link.FAILED) VoiceHub.state.value = ClientState()
         VoiceHub.stats.value = VoiceStats()
@@ -441,8 +383,6 @@ class VoiceService : Service() {
         const val EXTRA_TCP = "tcp"
         const val EXTRA_UDP = "udp"
         const val EXTRA_NAME = "name"
-        const val EXTRA_WORLD = "world"
-        const val EXTRA_FRIEND = "friend"
         private const val CHANNEL = "voice_status"
         private const val NOTIF_ID = 7
 
@@ -454,8 +394,6 @@ class VoiceService : Service() {
                 .putExtra(EXTRA_TCP, cfg.tcpPort)
                 .putExtra(EXTRA_UDP, cfg.udpPort)
                 .putExtra(EXTRA_NAME, cfg.userName)
-                .putExtra(EXTRA_WORLD, cfg.world)
-                .putExtra(EXTRA_FRIEND, cfg.friend)
             ContextCompat.startForegroundService(context, i)
         }
 

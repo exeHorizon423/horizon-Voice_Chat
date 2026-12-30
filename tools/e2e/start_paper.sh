@@ -62,7 +62,8 @@ allow-second-device: false
 CFG
 
 # --- run (stdin kept open the way a hosting panel does)
-( tail -f /dev/null | "$JAVA" -Xmx1G -jar paper.jar --nogui > "$ROOT/paper.log" 2>&1 & )
+: > "$ROOT/console.in" # commands for the server console are appended to this file
+( tail -f "$ROOT/console.in" | "$JAVA" -Xmx1G -jar paper.jar --nogui > "$ROOT/paper.log" 2>&1 & )
 
 echo "waiting for the server (first start downloads Minecraft, this can take a few minutes)"
 for i in $(seq 1 90); do
@@ -77,3 +78,11 @@ fi
 sleep 8 # the plugin refreshes its whitelist snapshot every 5 seconds
 grep -i "horizonvoice\|voice server" "$ROOT/paper.log" | head -20
 echo "Paper is up with the plugin"
+
+# --- the /voice command shows the setup message (console output is plain text)
+echo "voice" >> "$ROOT/console.in"
+for i in $(seq 1 10); do grep -q "UDP port: $PORT" "$ROOT/paper.log" && break; sleep 1; done
+for want in "Horizon Voice Chat" "https://github.com/exeHorizon423/horizon-Voice_Chat" "IP: 127.0.0.1" "TCP port: $PORT" "UDP port: $PORT"; do
+  if ! grep -qF "$want" "$ROOT/paper.log"; then echo "The /voice message is missing: $want"; tail -40 "$ROOT/paper.log"; exit 1; fi
+done
+echo "/voice shows the setup message"

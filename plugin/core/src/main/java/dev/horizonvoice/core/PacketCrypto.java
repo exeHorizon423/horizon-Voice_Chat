@@ -24,32 +24,6 @@ public final class PacketCrypto {
 
     private PacketCrypto() {}
 
-    /**
-     * True when the platform's ChaCha20-Poly1305 gives exactly the bytes of the plain-Java
-     * implementation. If not (an Android version with another cipher name or behaviour), the
-     * plain-Java implementation is used for every packet.
-     */
-    private static final boolean PLATFORM = platformWorks();
-
-    private static boolean platformWorks() {
-        try {
-            byte[] key = new byte[32];
-            for (int i = 0; i < key.length; i++) {
-                key[i] = (byte) (i * 7 + 1);
-            }
-            byte[] aad = {1, 2, 3, 4, 5};
-            byte[] plain = "horizon voice self test, longer than one block of sixty-four bytes......".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            byte[] nonce = nonce(1, 42);
-            Cipher c = Cipher.getInstance("ChaCha20-Poly1305");
-            c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "ChaCha20"), new IvParameterSpec(nonce));
-            c.updateAAD(aad);
-            byte[] platform = c.doFinal(plain);
-            return java.util.Arrays.equals(platform, ChaChaPoly.seal(key, nonce, aad, plain));
-        } catch (Throwable e) {
-            return false;
-        }
-    }
-
     private static byte[] nonce(int direction, long counter) {
         return ByteBuffer.allocate(12).putInt(direction).putLong(counter).array();
     }
@@ -59,15 +33,10 @@ public final class PacketCrypto {
         try {
             byte[] header = ByteBuffer.allocate(HEADER_LEN)
                     .put((byte) VERSION).putInt(session).putLong(counter).array();
-            byte[] ct;
-            if (PLATFORM) {
-                Cipher c = Cipher.getInstance("ChaCha20-Poly1305");
-                c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "ChaCha20"), new IvParameterSpec(nonce(direction, counter)));
-                c.updateAAD(header);
-                ct = c.doFinal(plaintext);
-            } else {
-                ct = ChaChaPoly.seal(key, nonce(direction, counter), header, plaintext);
-            }
+            Cipher c = Cipher.getInstance("ChaCha20-Poly1305");
+            c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "ChaCha20"), new IvParameterSpec(nonce(direction, counter)));
+            c.updateAAD(header);
+            byte[] ct = c.doFinal(plaintext);
             byte[] out = new byte[HEADER_LEN + ct.length];
             System.arraycopy(header, 0, out, 0, HEADER_LEN);
             System.arraycopy(ct, 0, out, HEADER_LEN, ct.length);
@@ -87,10 +56,6 @@ public final class PacketCrypto {
         }
         try {
             long counter = ByteBuffer.wrap(datagram, offset + 5, 8).getLong();
-            if (!PLATFORM) {
-                return ChaChaPoly.open(key, nonce(direction, counter), datagram, offset, HEADER_LEN,
-                        datagram, offset + HEADER_LEN, length - HEADER_LEN);
-            }
             Cipher c = Cipher.getInstance("ChaCha20-Poly1305");
             c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "ChaCha20"), new IvParameterSpec(nonce(direction, counter)));
             c.updateAAD(datagram, offset, HEADER_LEN);

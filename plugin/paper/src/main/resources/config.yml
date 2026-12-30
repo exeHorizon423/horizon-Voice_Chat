@@ -10,3 +10,15 @@ udp-port: 24455
 server-name: "My Server"
 # Let the same player log in from a second phone (the newest login wins only if this is true).
 allow-second-device: false
+
+# ---- the setup message ----
+# A player who joins this server for the first time gets a chat message with the app link, the IP,
+# the TCP port and the UDP port. Anyone can show it again with /voice.
+#
+# app-name: the name written at the top of the message.
+# app-url:  where players download the app. Put your own fork's address here if you made one.
+# public-ip: if this stays 0.0.0.0, the address each player joined with is shown instead.
+# show-to-new-players: set to false to turn the automatic message off (/voice still works).
+app-name: "Horizon Voice Chat"
+app-url: "https://github.com/exeHorizon423/horizon-Voice_Chat"
+show-to-new-players: true

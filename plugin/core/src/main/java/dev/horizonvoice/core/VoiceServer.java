@@ -16,7 +16,6 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -84,7 +83,7 @@ public final class VoiceServer {
         }
         loadFriends();
         loadGroups();
-        InetAddress bind = cfg.bindAddress() == null || cfg.bindAddress().trim().isEmpty()
+        InetAddress bind = cfg.bindAddress() == null || cfg.bindAddress().isBlank()
                 ? null : InetAddress.getByName(cfg.bindAddress());
         ServerSocket t = new ServerSocket();
         DatagramSocket u = null;
@@ -109,24 +108,17 @@ public final class VoiceServer {
         tcp = t;
         udp = u;
         stopping = false;
-        // Plain daemon threads (not virtual ones) so the same code also runs inside the Android app.
-        exec = Executors.newCachedThreadPool(r -> daemonThread("hv-conn", r));
+        exec = Executors.newVirtualThreadPerTaskExecutor();
         scheduler = new ScheduledThreadPoolExecutor(1, r -> {
             Thread th = new Thread(r, "hv-timer");
             th.setDaemon(true);
             return th;
         });
         scheduler.setRemoveOnCancelPolicy(true);
-        daemonThread("hv-accept", this::acceptLoop).start();
-        daemonThread("hv-udp", this::udpLoop).start();
+        Thread.ofPlatform().daemon().name("hv-accept").start(this::acceptLoop);
+        Thread.ofPlatform().daemon().name("hv-udp").start(this::udpLoop);
         started = true;
         log.info("Voice server listening: tcp " + tcpPort() + ", udp " + udpPort());
-    }
-
-    private static Thread daemonThread(String name, Runnable r) {
-        Thread t = new Thread(r, name);
-        t.setDaemon(true);
-        return t;
     }
 
     public synchronized void stop() {
@@ -457,7 +449,7 @@ public final class VoiceServer {
     }
 
     private void notifyFriends(String k) {
-        for (String f : friends.getOrDefault(k, Collections.emptySet())) {
+        for (String f : friends.getOrDefault(k, Set.of())) {
             pushFriendState(f);
         }
     }
@@ -508,15 +500,15 @@ public final class VoiceServer {
 
     private Map<String, Object> friendState(String k) {
         List<Object> fl = new ArrayList<>();
-        for (String f : friends.getOrDefault(k, Collections.emptySet())) {
+        for (String f : friends.getOrDefault(k, Set.of())) {
             fl.add(obj("name", disp(f), "online", byName.containsKey(f)));
         }
         List<Object> in = new ArrayList<>();
-        for (String f : incoming.getOrDefault(k, Collections.emptySet())) {
+        for (String f : incoming.getOrDefault(k, Set.of())) {
             in.add(disp(f));
         }
         List<Object> outl = new ArrayList<>();
-        for (String f : outgoing.getOrDefault(k, Collections.emptySet())) {
+        for (String f : outgoing.getOrDefault(k, Set.of())) {
             outl.add(disp(f));
         }
         return obj("t", "friend_state", "friends", fl, "incoming", in, "outgoing", outl);
@@ -1242,7 +1234,7 @@ public final class VoiceServer {
                 Files.createDirectories(parent);
             }
             Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
-            Files.write(tmp, sb.toString().getBytes(StandardCharsets.UTF_8));
+            Files.writeString(tmp, sb.toString(), StandardCharsets.UTF_8);
             Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | RuntimeException e) {
             log.log(Level.WARNING, "could not save groups file", e);
@@ -1408,7 +1400,7 @@ public final class VoiceServer {
                 Files.createDirectories(parent);
             }
             Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
-            Files.write(tmp, sb.toString().getBytes(StandardCharsets.UTF_8));
+            Files.writeString(tmp, sb.toString(), StandardCharsets.UTF_8);
             Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | RuntimeException e) {
             log.log(Level.WARNING, "could not save friends file", e);

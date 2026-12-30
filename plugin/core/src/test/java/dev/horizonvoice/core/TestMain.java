@@ -74,7 +74,7 @@ public final class TestMain {
         run("call flow", TestMain::testCalls);
         run("ring timeout", TestMain::testRingTimeout);
         run("timeouts (hello, idle)", TestMain::testTimeouts);
-        run("plain-Java ChaCha20-Poly1305 matches the JDK", TestMain::testChaCha);
+        run("setup message helpers", TestMain::testSetupInfo);
         run("udp relay round trip", TestMain::testUdp);
         run("udp not relayed without call", TestMain::testUdpNoCall);
         run("groups: create, edit, persist", TestMain::testGroups);
@@ -336,41 +336,20 @@ public final class TestMain {
 
     // ================================================================ tests
 
-    static void testChaCha() throws Exception {
-        Random rnd = new Random(7);
-        for (int round = 0; round < 300; round++) {
-            byte[] key = new byte[32];
-            rnd.nextBytes(key);
-            byte[] nonce = new byte[12];
-            rnd.nextBytes(nonce);
-            byte[] aad = new byte[rnd.nextInt(40)];
-            rnd.nextBytes(aad);
-            byte[] plain = new byte[round < 70 ? round : rnd.nextInt(400)];
-            rnd.nextBytes(plain);
-            Cipher c = Cipher.getInstance("ChaCha20-Poly1305");
-            c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "ChaCha20"), new IvParameterSpec(nonce));
-            c.updateAAD(aad);
-            byte[] jdk = c.doFinal(plain);
-            byte[] mine = ChaChaPoly.seal(key, nonce, aad, plain);
-            check(Arrays.equals(jdk, mine), "seal equals JDK, length " + plain.length);
-            byte[] back = ChaChaPoly.open(key, nonce, aad, 0, aad.length, jdk, 0, jdk.length);
-            check(back != null && Arrays.equals(back, plain), "open of the JDK output, length " + plain.length);
-            if (jdk.length > 0) {
-                byte[] bad = jdk.clone();
-                bad[rnd.nextInt(bad.length)] ^= 1;
-                check(ChaChaPoly.open(key, nonce, aad, 0, aad.length, bad, 0, bad.length) == null, "tampered data is refused");
-            }
-        }
-        // open() reads from an offset inside a bigger buffer, the way the UDP loop does
-        byte[] key = new byte[32];
-        byte[] nonce = new byte[12];
-        byte[] aad = {9, 8, 7};
-        byte[] sealed = ChaChaPoly.seal(key, nonce, aad, new byte[] {1, 2, 3, 4});
-        byte[] buf = new byte[3 + 5 + sealed.length + 2];
-        System.arraycopy(aad, 0, buf, 5, 3);
-        System.arraycopy(sealed, 0, buf, 8, sealed.length);
-        byte[] got = ChaChaPoly.open(key, nonce, buf, 5, 3, buf, 8, sealed.length);
-        check(got != null && Arrays.equals(got, new byte[] {1, 2, 3, 4}), "open at an offset");
+    static void testSetupInfo() {
+        check(SetupInfo.resolveHost("203.0.113.10", "play.example.com").equals("203.0.113.10"), "a configured address wins");
+        check(SetupInfo.resolveHost("0.0.0.0", "play.example.com").equals("play.example.com"), "the placeholder falls back to the joined address");
+        check(SetupInfo.resolveHost("", "mc.host.net").equals("mc.host.net"), "empty falls back to the joined address");
+        check(SetupInfo.resolveHost(null, null).isEmpty(), "nothing known gives an empty address");
+        check(SetupInfo.isWebUrl("https://github.com/exeHorizon423/horizon-Voice_Chat"), "https url is clickable");
+        check(SetupInfo.isWebUrl("http://example.com"), "http url is clickable");
+        check(!SetupInfo.isWebUrl("javascript:alert(1)"), "javascript is not clickable");
+        check(!SetupInfo.isWebUrl("file:///etc/passwd"), "file is not clickable");
+        check(!SetupInfo.isWebUrl("https://"), "an empty https address is not clickable");
+        check(!SetupInfo.isWebUrl("https://a b"), "an address with a space is not clickable");
+        check(!SetupInfo.isWebUrl(null), "null is not clickable");
+        check(SetupInfo.urlOrDefault("").equals(SetupInfo.DEFAULT_URL), "empty url gives the project page");
+        check(SetupInfo.urlOrDefault(" https://x.y ").equals("https://x.y"), "a set url is trimmed and kept");
     }
 
     static void testJson() throws Exception {

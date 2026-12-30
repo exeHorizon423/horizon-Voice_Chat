@@ -59,9 +59,6 @@ android {
         jvmTarget = "17"
     }
 
-    // The voice relay of the Paper plugin is pure Java; a phone that hosts a world runs the same code.
-    sourceSets["main"].java.srcDir("../../plugin/core/src/main/java")
-
     // `gradlew lintDebug` in CI: refuse calls that this app's minimum Android version does not have.
     lint {
         checkOnly += setOf("NewApi")

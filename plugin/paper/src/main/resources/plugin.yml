@@ -9,6 +9,9 @@ commands:
     usage: /horizonvoice <status|reload>
     permission: horizonvoice.admin
     aliases: [hvoice]
+  voice:
+    description: Show how to set up the Horizon Voice Chat app
+    usage: /voice
 permissions:
   horizonvoice.admin:
     description: Use /horizonvoice
