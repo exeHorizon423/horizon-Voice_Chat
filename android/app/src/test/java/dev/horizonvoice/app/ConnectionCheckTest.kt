@@ -86,9 +86,9 @@ class ConnectionCheckTest {
         val port = realPort(); assumeTrue(port != null)
         val sa = MutableStateFlow(ClientState())
         val sb = MutableStateFlow(ClientState())
-        var welcomed = 0
-        val a = ControlClient(ServerConfig("127.0.0.1", port!!, "Alice"), "e2e-a", sa) { _, _, p -> welcomed++; assertEquals(port, p) }
-        val b = ControlClient(ServerConfig("127.0.0.1", port, "Bob"), "e2e-b", sb) { _, _, _ -> welcomed++ }
+        val welcomed = java.util.concurrent.atomic.AtomicInteger()
+        val a = ControlClient(ServerConfig("127.0.0.1", port!!, "Alice"), "e2e-a", sa) { _, _, p -> welcomed.incrementAndGet(); assertEquals(port, p) }
+        val b = ControlClient(ServerConfig("127.0.0.1", port, "Bob"), "e2e-b", sb) { _, _, _ -> welcomed.incrementAndGet() }
         dump = {
             "A: link=${sa.value.link} err=${sa.value.error} players=${sa.value.players.size} friends=${sa.value.friends} " +
                 "incoming=${sa.value.incoming} call=${sa.value.call}; " +
@@ -118,7 +118,7 @@ class ConnectionCheckTest {
             waitFor("call ended") { sa.value.call == null && sb.value.call == null }
             a.friendRemove("Bob")
             waitFor("friend removed") { sa.value.friends.none { it.name == "Bob" } }
-            assertEquals("number of logins (reconnects would raise it)", 2, welcomed)
+            assertEquals("number of logins (reconnects would raise it)", 2, welcomed.get())
         } finally {
             a.stop(); b.stop()
         }
