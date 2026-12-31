@@ -69,7 +69,7 @@ Horizon Voice Chat has **two parts**:
 
 ## How it connects
 
-The app connects to a **Paper server with the Horizon Voice plugin**. You enter its IP, TCP port and UDP port and your Minecraft name. This is **tested**: the plugin and the app are tested together against a real Paper 26.3 server in automatic tests, and on real phones. If you can join the server, you can connect.
+The app connects to a **Paper server with the Horizon Voice plugin**. You enter its IP, **one UDP port** and your Minecraft name. This is **tested**: the plugin and the app are tested together against a real Paper 26.3 server in automatic tests, and on real phones. If you can join the server, you can connect.
 
 ## About background noise
 
@@ -150,8 +150,7 @@ Only these things have to be in place:
 | Needed | Details |
 |---|---|
 | **Paper 26.3** | The plugin runs on Paper. |
-| **A TCP port** | Open on the host. Used for login, friends, calls and groups. |
-| **A UDP port** | Open on the host. Used for the voice. Can be a different number from the TCP port. |
+| **One UDP port** | Open on the host as **UDP**. Login, friends, calls, groups and voice all use this one port. There is no TCP port to open. |
 | **The player's name** | The name typed in the app must be a name the server knows (see below). |
 
 **You do NOT need:**
@@ -162,37 +161,30 @@ Only these things have to be in place:
 
 ## Install the plugin (server)
 
-**1. Upload the jar.** Copy `HorizonVoice-0.3.1.jar` into the server's `plugins` folder and start the server once. It creates `plugins/HorizonVoice/config.yml`.
+**1. Upload the jar.** Copy `HorizonVoice-0.3.2.jar` into the server's `plugins` folder and start the server once. It creates `plugins/HorizonVoice/config.yml`.
 
-**2. Choose two ports.** The plugin needs one **TCP** port and one **UDP** port. They can be different numbers.
-
-| Port | Protocol | Used for |
-|---|---|---|
-| `tcp-port` | **TCP** | Login, friends, calls, groups |
-| `udp-port` | **UDP** | The voice itself |
+**2. Choose one port.** The plugin needs one **UDP** port. Use a port your host lets you open as UDP.
 
 **3. Edit `config.yml`.** Example for a server whose IP is `203.0.113.10`:
 
 ```yaml
 public-ip: "203.0.113.10"
-tcp-port: 24454
 udp-port: 24455
 server-name: "My Server"
 allow-second-device: false
 ```
 
-**4. Open both ports on your host.** In the hosting panel (or firewall) add:
+**4. Open the port on your host.** In the hosting panel (or firewall) add:
 
 ```
-24454  TCP
 24455  UDP
 ```
 
-Many hosts need you to add an extra *allocation* or *port* first, then use that number in the config. If your host gives you only one port, use it for `tcp-port` and ask the host for a second one for `udp-port`.
+Many hosts need you to add an extra *allocation* or *port* first, then use that number in the config. Make sure it is opened for **UDP**; some panels open TCP only by default. An old `tcp-port` line in the config is ignored.
 
 **5. Restart and check.** Restart the server and run `/horizonvoice status`.
 
-**6. Setup message for new players.** The first time a player joins, the plugin shows **only that player** a short message: the app link (yellow, click to open), then **IP**, **TCP port** and **UDP port** (click a value to copy it). Players who already joined can type `/voice` at any time (no op needed). Optional keys in `config.yml`:
+**6. Setup message for new players.** The first time a player joins, the plugin shows **only that player** a short message: the app link (yellow, click to open), then the **IP** and the **Port (UDP)** (click a value to copy it). Players who already joined can type `/voice` at any time (no op needed). Optional keys in `config.yml`:
 
 ```yaml
 app-name: "Horizon Voice Chat"
@@ -208,13 +200,12 @@ If `public-ip` is empty or a placeholder, the address the player joined with is 
 
 1. Install the APK. Allow *install unknown apps* if Android asks.
 2. Pick a language and allow the permissions on the one permissions screen (the *Allow everything* button walks through them).
-3. On the server screen enter your exact Minecraft username and the same values as in the config. Use the numeric IP and the two ports from your hosting panel; a name like `play.example.com` is not needed:
+3. On the server screen enter your exact Minecraft username and the same values as in the config. Use the numeric IP and the UDP port from your hosting panel; a name like `play.example.com` is not needed:
 
    | App field | Example |
    |---|---|
    | Server IP | `203.0.113.10` |
-   | TCP port | `24454` |
-   | UDP port | `24455` |
+   | Port (UDP) | `24455` |
 
 4. Press **Connect**. On Home, **Voice link (UDP)** turns **ON** when voice really reaches the server. If it stays off, the UDP port is not open.
 
@@ -240,8 +231,8 @@ If `public-ip` is empty or a placeholder, the address the player joined with is 
 
 | Problem | Fix |
 |---|---|
-| *Cannot reach the server* | Check the IP and TCP port for typos; make sure the TCP port is open. |
-| Connected, but no voice | **Voice link (UDP)** is off: open the UDP port on the host. |
+| *Cannot reach the server* | Check the IP and the port for typos; make sure the port is open as **UDP**. |
+| Connected, but no voice | **Voice link (UDP)** is off: the UDP port is blocked in one direction. Check the host's firewall. |
 | Not allowed to connect (`not_whitelisted`) | The server does not know that name. Check the spelling. With the whitelist on, add the player to it. With the whitelist off, the player must have joined the server at least once. |
 | Icon does not show | Allow *Display over other apps* in Android settings. |
 | App stops while gaming | Set the app's battery to *Unrestricted*. |
