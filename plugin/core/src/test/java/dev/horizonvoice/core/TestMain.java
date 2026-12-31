@@ -502,9 +502,23 @@ public final class TestMain {
 
     static void testSetupInfo() {
         check(SetupInfo.resolveHost("203.0.113.10", "play.example.com").equals("203.0.113.10"), "a configured address wins");
-        check(SetupInfo.resolveHost("0.0.0.0", "play.example.com").equals("play.example.com"), "the placeholder falls back to the joined address");
-        check(SetupInfo.resolveHost("", "mc.host.net").equals("mc.host.net"), "empty falls back to the joined address");
+        check(SetupInfo.resolveHost("play.mchost.fun", "1.2.3.4").equals("play.mchost.fun"), "a configured name wins");
+        check(SetupInfo.resolveHost("0.0.0.0", "play.example.com").equals("play.example.com"), "the placeholder falls back to the joined name");
+        check(SetupInfo.resolveHost("", "mc.host.net").equals("mc.host.net"), "empty falls back to the joined name");
+        check(SetupInfo.resolveHost("", "mc.host.net.").equals("mc.host.net"), "a trailing dot is removed");
+        check(SetupInfo.resolveHost("", "203.0.113.10").isEmpty(), "a number address is not shown unless configured");
+        check(SetupInfo.resolveHost("", "[::1]").isEmpty() && SetupInfo.resolveHost("", "::1").isEmpty(), "IPv6 is not shown unless configured");
         check(SetupInfo.resolveHost(null, null).isEmpty(), "nothing known gives an empty address");
+        check(SetupInfo.isNumericAddress("203.0.113.10") && SetupInfo.isNumericAddress("fe80::1"), "numbers are recognised");
+        check(!SetupInfo.isNumericAddress("play.example.com") && !SetupInfo.isNumericAddress("1.2.3") && !SetupInfo.isNumericAddress("a.b.c.d")
+                && !SetupInfo.isNumericAddress("1.2.3.4.nip.io") && !SetupInfo.isNumericAddress(null), "names are not numbers");
+        check(SetupInfo.firstConfigured("play.mchost.fun", "9.9.9.9").equals("play.mchost.fun"), "public-host wins over public-ip");
+        check(SetupInfo.firstConfigured("", "9.9.9.9").equals("9.9.9.9"), "the old public-ip key still works");
+        check(SetupInfo.firstConfigured("0.0.0.0", "0.0.0.0").equals("0.0.0.0") && SetupInfo.resolveHost(SetupInfo.firstConfigured("", ""), "a.b").equals("a.b"), "both unset falls back");
+        check(SetupInfo.resolvePort("auto", 25565) == 25565 && SetupInfo.resolvePort("AUTO", 25565) == 25565, "auto is the server port");
+        check(SetupInfo.resolvePort("24455", 25565) == 24455, "a number is used as it is");
+        check(SetupInfo.resolvePort("0", 25565) == 25565 && SetupInfo.resolvePort("70000", 25565) == 25565 && SetupInfo.resolvePort("x", 25565) == 25565
+                && SetupInfo.resolvePort(null, 25565) == 25565 && SetupInfo.resolvePort("", 25565) == 25565, "nonsense falls back to the server port");
         check(SetupInfo.isWebUrl("https://github.com/exeHorizon423/horizon-Voice_Chat"), "https url is clickable");
         check(SetupInfo.isWebUrl("http://example.com"), "http url is clickable");
         check(!SetupInfo.isWebUrl("javascript:alert(1)"), "javascript is not clickable");

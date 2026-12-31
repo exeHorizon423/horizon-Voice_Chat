@@ -34,7 +34,7 @@ cat > server.properties <<PROPS
 online-mode=false
 white-list=true
 enforce-whitelist=false
-server-port=25570
+server-port=$PORT
 view-distance=2
 simulation-distance=2
 spawn-protection=0
@@ -54,8 +54,8 @@ PY
 # --- plugin and its config
 cp "$PLUGIN_JAR" plugins/
 cat > plugins/HorizonVoice/config.yml <<CFG
-public-ip: "127.0.0.1"
-udp-port: $PORT
+public-host: "play.example.test"
+udp-port: auto
 server-name: "CI Paper"
 allow-second-device: false
 CFG
@@ -81,7 +81,7 @@ echo "Paper is up with the plugin"
 # --- the /voice command shows the setup message (console output is plain text)
 echo "voice" >> "$ROOT/console.in"
 for i in $(seq 1 10); do grep -qF "Port (UDP): $PORT" "$ROOT/paper.log" && break; sleep 1; done
-for want in "Horizon Voice Chat" "https://github.com/exeHorizon423/horizon-Voice_Chat" "IP: 127.0.0.1" "Port (UDP): $PORT"; do
+for want in "Horizon Voice Chat" "https://github.com/exeHorizon423/horizon-Voice_Chat" "Server: CI Paper" "IP: play.example.test" "Port (UDP): $PORT"; do
   if ! grep -qF "$want" "$ROOT/paper.log"; then echo "The /voice message is missing: $want"; tail -40 "$ROOT/paper.log"; exit 1; fi
 done
-echo "/voice shows the setup message"
+echo "/voice shows the setup message (udp-port auto = the Minecraft port $PORT)"

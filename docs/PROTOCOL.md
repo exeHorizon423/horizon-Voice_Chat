@@ -14,8 +14,8 @@ run over a small reliable stream on the same UDP port as the voice.
 `plugins/HorizonVoice/config.yml`:
 
 ```yaml
-public-ip: "0.0.0.0"     # address players type into the app
-udp-port: 24455          # the one port (must be open as UDP on the host)
+public-host: ""          # optional name or IP shown to players (empty = the address they joined with)
+udp-port: auto           # auto = Minecraft server port, or a number (must be open as UDP on the host)
 server-name: "My Server"
 ```
 

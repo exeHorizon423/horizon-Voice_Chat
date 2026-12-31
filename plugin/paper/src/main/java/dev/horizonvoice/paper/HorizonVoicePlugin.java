@@ -58,19 +58,20 @@ public final class HorizonVoicePlugin extends JavaPlugin implements PlayerDirect
         var c = getConfig();
         VoiceConfig cfg = VoiceConfig.of(
                         c.getString("server-name", "Minecraft Server"),
-                        c.getInt("udp-port", 24455))
+                        SetupInfo.resolvePort(c.getString("udp-port", "auto"), getServer().getPort()))
                 .withAllowSecondDevice(c.getBoolean("allow-second-device", false))
                 .withFriendsFile(getDataFolder().toPath().resolve("friends.json"));
         try {
             getDataFolder().mkdirs();
             server = new VoiceServer(cfg, this, getLogger());
             server.start();
+            String shown = SetupInfo.resolveHost(configuredHost(), null);
             getLogger().info("Voice server listening on UDP port " + server.udpPort()
-                    + " (players use " + c.getString("public-ip", "?") + ")");
+                    + (shown.isEmpty() ? " (players see the address they joined with)" : " (players use " + shown + ")"));
         } catch (IOException | RuntimeException e) {
             server = null;
             getLogger().severe("Could not start the voice server: " + e.getMessage()
-                    + ". Check that the ports are free and allowed by your host.");
+                    + ". Check that the UDP port is free and allowed by your host (udp-port in config.yml).");
         }
     }
 
@@ -152,7 +153,13 @@ public final class HorizonVoicePlugin extends JavaPlugin implements PlayerDirect
         if (who instanceof Player p && p.getVirtualHost() != null) {
             joined = p.getVirtualHost().getHostString();
         }
-        return SetupInfo.resolveHost(getConfig().getString("public-ip", ""), joined);
+        return SetupInfo.resolveHost(configuredHost(), joined);
+    }
+
+    /** public-host, or the old public-ip key. */
+    private String configuredHost() {
+        var c = getConfig();
+        return SetupInfo.firstConfigured(c.getString("public-host", ""), c.getString("public-ip", ""));
     }
 
     /** One line: a white label and a white value; clicking the value copies it. */
@@ -163,12 +170,13 @@ public final class HorizonVoicePlugin extends JavaPlugin implements PlayerDirect
         return Component.text(label + ": ", NamedTextColor.WHITE).append(v);
     }
 
-    /** App name, the project link in yellow, then the IP and the one UDP port. Nothing else. */
+    /** App name, the project link in yellow, then the server name, the address and the one UDP port. */
     Component setupMessage(CommandSender who) {
         var c = getConfig();
         String name = c.getString("app-name", "Horizon Voice Chat");
         String url = SetupInfo.urlOrDefault(c.getString("app-url", ""));
-        int udp = server != null ? server.udpPort() : c.getInt("udp-port", 24455);
+        int udp = server != null ? server.udpPort() : SetupInfo.resolvePort(c.getString("udp-port", "auto"), getServer().getPort());
+        String serverName = c.getString("server-name", "").trim();
         String host = hostFor(who);
 
         Component link = Component.text(url, NamedTextColor.YELLOW, TextDecoration.UNDERLINED);
@@ -181,6 +189,8 @@ public final class HorizonVoicePlugin extends JavaPlugin implements PlayerDirect
                 .append(Component.newline())
                 .append(link)
                 .append(Component.newline())
+                .append(serverName.isEmpty() ? Component.empty()
+                        : Component.text("Server: " + serverName, NamedTextColor.WHITE).append(Component.newline()))
                 .append(copyLine("IP", host.isEmpty() ? "(ask the server owner)" : host))
                 .append(Component.newline())
                 .append(copyLine("Port (UDP)", String.valueOf(udp)))

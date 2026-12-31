@@ -6,7 +6,7 @@ plugins {
 val paperApiVersion: String = (findProperty("paperApiVersion") as String?) ?: "26.3.build.+"
 
 group = "dev.horizonvoice"
-version = "0.3.2"
+version = "0.3.3"
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(25))

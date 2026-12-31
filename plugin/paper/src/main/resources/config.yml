@@ -1,22 +1,25 @@
 # Horizon Voice
 #
-# public-ip:   the address players type into the app (your server's public IP).
-#              The plugin itself listens on all addresses; this is only shown in /horizonvoice status.
+# public-host: the address players type into the app. A name (play.example.com) or a number
+#              (203.0.113.10), whichever your players use to join. Leave it as it is and players
+#              see the name they typed to join, which is usually right. A number address is never
+#              shown on its own: write it here if you want it shown. (The old key public-ip works too.)
 # udp-port:    the one port of the plugin (login, friends, calls and voice all use it).
-#              It must be open as UDP in your hosting panel / firewall.
-public-ip: "0.0.0.0"
-udp-port: 24455
+#              auto = the same number as your Minecraft port, used as UDP (Minecraft itself uses TCP,
+#              so they do not clash). Write a number instead if your host gives you a separate
+#              UDP port. It must be open as UDP in your hosting panel / firewall.
+public-host: ""
+udp-port: auto
 server-name: "My Server"
 # Let the same player log in from a second phone (the newest login wins only if this is true).
 allow-second-device: false
 
 # ---- the setup message ----
-# A player who joins this server for the first time gets a chat message with the app link, the IP
-# and the UDP port. Anyone can show it again with /voice.
+# A player who joins this server for the first time gets a chat message with the app link, the
+# server name, the address and the UDP port. Anyone can show it again with /voice.
 #
 # app-name: the name written at the top of the message.
 # app-url:  where players download the app. Put your own fork's address here if you made one.
-# public-ip: if this stays 0.0.0.0, the address each player joined with is shown instead.
 # show-to-new-players: set to false to turn the automatic message off (/voice still works).
 app-name: "Horizon Voice Chat"
 app-url: "https://github.com/exeHorizon423/horizon-Voice_Chat"

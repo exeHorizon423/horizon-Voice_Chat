@@ -6,8 +6,8 @@ Relays voice between phones running the Horizon Voice app. It never decodes audi
 1. Download `HorizonVoice-*.jar` from the latest "plugin" run under the repo's Actions tab.
 2. Put it in your server's `plugins/` folder and start the server once.
 3. Edit `plugins/HorizonVoice/config.yml`:
-   - `public-ip`: your server's public IP (this is what players type into the app)
-   - `udp-port`: the one port (default 24455)
+   - `public-host`: optional. A name (`play.example.com`) or an IP to show players. Empty = players see the address they joined with (a numeric IP is never shown unless you set it here)
+   - `udp-port`: `auto` (default) uses the Minecraft server port, or set the UDP port your host gave you (e.g. 24455)
    - `server-name`: shown in the app
 4. In your hosting panel open the port as UDP (`udp-port`).
 5. Turn the server whitelist on (`/whitelist on`). Only whitelisted names can log in to the app.

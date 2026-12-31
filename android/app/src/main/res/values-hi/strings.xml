@@ -125,7 +125,7 @@
     <string name="diag_udp_hint">OFF का मतलब है कि आवाज़ अभी नहीं जा सकती: होस्ट को UDP पोर्ट खोलना होगा। सर्वर हर 5 सेकंड में टेस्ट पैकेट का जवाब देता है, इसलिए जुड़ने के कुछ सेकंड बाद यह ON हो जाना चाहिए।</string>
     <string name="err_refused">पता मिला, लेकिन उस पोर्ट पर कोई सुन नहीं रहा। सर्वर बंद हो सकता है, प्लगइन लोड नहीं हुआ हो सकता है, या UDP पोर्ट ग़लत है।</string>
     <string name="err_timeout">कोई जवाब नहीं। IP और पोर्ट जाँचें, देखें कि प्लगइन चल रहा है और होस्ट ने यह पोर्ट UDP के रूप में खोला है (सिर्फ़ TCP नहीं)।</string>
-    <string name="err_bad_host">यह सर्वर पता सही नहीं लगता। IP नंबर डालें, जैसे 148.113.0.9।</string>
+    <string name="err_bad_host">यह सर्वर पता सही नहीं लगता। play.example.com जैसा नाम या 148.113.0.9 जैसा IP डालें।</string>
     <string name="err_not_voice">कुछ जवाब आया, लेकिन वह Horizon Voice प्लगइन नहीं है। config.yml वाला udp-port डालें, Minecraft वाला नहीं।</string>
     <string name="person_muted">आपने म्यूट किया</string>
     <string name="person_mute">म्यूट</string>
@@ -160,7 +160,7 @@
     <string name="perm_all_button">सब कुछ की अनुमति दें</string>
     <string name="perm_autostart_switch">मैंने चालू कर दिया (या मेरे फ़ोन में नहीं है)</string>
     <string name="perm_mic_needed">पहले माइक्रोफ़ोन की अनुमति दें। इसके बिना वॉइस नहीं चलेगा।</string>
-    <string name="server_example">उदाहरण: IP 203.0.113.25, पोर्ट 24455। होस्टिंग पैनल से मिला संख्या वाला IP और UDP पोर्ट दें, या सर्वर जो संदेश दिखाता है वहाँ से कॉपी करें। play.example.com जैसा नाम ज़रूरी नहीं।</string>
+    <string name="server_example">दोनों चलते हैं: play.example.com जैसा नाम या 203.0.113.25 जैसा नंबर। पोर्ट (UDP) का उदाहरण: 25565। दोनों सर्वर के संदेश या होस्टिंग पैनल से कॉपी करें।</string>
     <string name="overlay_back">वापस</string>
     <string name="overlay_new_group">नया ग्रुप</string>
     <string name="overlay_pick">जिन्हें जोड़ना है उन पर टैप करें</string>

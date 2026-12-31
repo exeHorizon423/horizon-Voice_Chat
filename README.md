@@ -63,9 +63,8 @@ The wire format is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 2. Edit `plugins/HorizonVoice/config.yml`:
 
    ```yaml
-   public-ip: "your.server.ip"
-   tcp-port: 24454
-   udp-port: 24455
+   public-host: ""        # optional: play.example.com or an IP; empty = the address players joined with
+   udp-port: auto         # auto = the Minecraft server port, or the UDP port your host gave you
    server-name: "My Server"
    allow-second-device: false
    ```
