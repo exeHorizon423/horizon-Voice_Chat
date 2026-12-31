@@ -29,6 +29,8 @@ class ControlClient(
     private val onWelcome: (session: Int, keyB64: String, udpPort: Int) -> Unit,
 ) {
     @Volatile private var running = false
+    /** Set by stop(): the writer thread then sends the logout and closes the socket itself. */
+    @Volatile private var stopping = false
     @Volatile private var socket: DatagramSocket? = null
     private var thread: Thread? = null
     private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "hv-control-write") }
@@ -52,6 +54,7 @@ class ControlClient(
     }
 
     fun stop() {
+        stopping = true
         running = false
         val l = synchronized(lock) { link }
         val s = socket
@@ -131,6 +134,7 @@ class ControlClient(
             } catch (_: Exception) {
                 // IOException, ProtocolException, anything unexpected: fall through to retry
             }
+            if (stopping) return // stop() sends the logout and closes the socket
             synchronized(lock) { link = null }
             try { socket?.close() } catch (_: Exception) {}
             socket = null

@@ -121,6 +121,7 @@ class ConnectionCheckTest {
             assertEquals("number of logins (reconnects would raise it)", 2, welcomed.get())
         } finally {
             a.stop(); b.stop()
+            Thread.sleep(500) // the logouts reach the server
         }
     }
 }
