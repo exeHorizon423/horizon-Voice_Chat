@@ -118,7 +118,7 @@ class ConnectionCheckTest {
             waitFor("call ended") { sa.value.call == null && sb.value.call == null }
             a.friendRemove("Bob")
             waitFor("friend removed") { sa.value.friends.none { it.name == "Bob" } }
-            assertTrue(welcomed == 2)
+            assertEquals("number of logins (reconnects would raise it)", 2, welcomed)
         } finally {
             a.stop(); b.stop()
         }
