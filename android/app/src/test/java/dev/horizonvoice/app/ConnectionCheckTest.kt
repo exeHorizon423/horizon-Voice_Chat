@@ -99,6 +99,11 @@ class ConnectionCheckTest {
             waitFor("both logged in") { sa.value.link == Link.CONNECTED && sb.value.link == Link.CONNECTED }
             assertEquals("CI Paper", sa.value.serverName)
             waitFor("the player list") { sa.value.players.any { it.name == "Bob" } }
+            // the same server may already know them as friends (an earlier test in this run): start clean
+            Thread.sleep(800)
+            a.friendRemove("Bob")
+            Thread.sleep(800)
+            waitFor("clean start") { sa.value.friends.none { it.name == "Bob" } && sb.value.friends.none { it.name == "Alice" } }
             a.friendAdd("Bob")
             waitFor("Bob sees the request") { sb.value.incoming.contains("Alice") }
             b.friendAccept("Alice")
