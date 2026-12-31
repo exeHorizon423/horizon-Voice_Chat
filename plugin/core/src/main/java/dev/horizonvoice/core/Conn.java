@@ -1,60 +1,60 @@
 package dev.horizonvoice.core;
 
-import java.io.BufferedInputStream;
-import java.io.DataInputStream;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.net.Socket;
-import java.net.SocketTimeoutException;
+import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * One TCP control connection. Reading runs on its own thread; writing goes through a bounded queue
- * and a writer thread, so a slow phone can never block the code that wants to send to it.
+ * The control connection of one logged-in phone. It is not a socket: the frames (u32 length +
+ * JSON, as always) travel over a {@link ReliableStream} that runs on the same UDP port as the
+ * voice. Frames are handled one after another on the server's executor, never on the UDP thread.
  */
 final class Conn {
     static final int MAX_FRAME = 16 * 1024;
-    private static final byte[] POISON = new byte[0];
 
     interface Listener {
         /** Called for each valid JSON object frame. Must not throw. */
         void onFrame(Conn c, Map<String, Object> msg);
 
-        /** Called once when the reader is done. */
+        /** Called once when the connection ends. */
         void onClosed(Conn c);
     }
 
-    final Socket socket;
+    final ReliableStream stream;
     private final Listener listener;
-    private final LinkedBlockingQueue<byte[]> out = new LinkedBlockingQueue<>(256);
+    private final Executor exec;
+    private final ConcurrentLinkedQueue<Map<String, Object>> inbox = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean draining = new AtomicBoolean();
+    private final AtomicBoolean ended = new AtomicBoolean();
+    private byte[] inbuf = new byte[0];
+    private boolean badInput;
+
     volatile Session session;
     volatile boolean closed;
-    private volatile boolean graceful;
-    private volatile long idleTimeoutMs;
+    /** Set by sendAndClose: the server closes this connection shortly after. */
+    volatile long closeAtMs;
+    /** Where control datagrams for this phone go (the source of its latest control packet). */
+    volatile InetSocketAddress ctrlAddr;
+    volatile long lastSeenMs;
 
-    Conn(Socket socket, Listener listener, long helloTimeoutMs, long idleTimeoutMs) {
-        this.socket = socket;
+    Conn(Listener listener, Executor exec, ReliableStream.Out out, InetSocketAddress addr, long now) {
         this.listener = listener;
-        this.idleTimeoutMs = idleTimeoutMs;
-        try {
-            socket.setSoTimeout((int) helloTimeoutMs);
-            socket.setTcpNoDelay(true);
-        } catch (IOException e) {
-            close();
-        }
+        this.exec = exec;
+        this.stream = new ReliableStream(out);
+        this.ctrlAddr = addr;
+        this.lastSeenMs = now;
     }
 
-    /** Called after a successful hello: switch to the longer idle timeout. */
-    void loggedIn() {
-        try {
-            socket.setSoTimeout((int) idleTimeoutMs);
-        } catch (IOException e) {
-            close();
-        }
+    static long now() {
+        return System.nanoTime() / 1_000_000L;
     }
 
     void send(Map<String, Object> msg) {
@@ -62,18 +62,15 @@ final class Conn {
             return;
         }
         byte[] frame = frame(msg);
-        if (frame == null || !out.offer(frame)) {
+        if (frame == null || !stream.write(frame, now())) {
             close();
         }
     }
 
-    /** Send an error and close once it has been written. */
+    /** Send an error and close shortly after, so the phone has time to receive it. */
     void sendAndClose(Map<String, Object> msg) {
-        graceful = true;
-        byte[] frame = frame(msg);
-        if (closed || frame == null || !out.offer(frame) || !out.offer(POISON)) {
-            close();
-        }
+        send(msg);
+        closeAtMs = now() + 1500;
     }
 
     private static byte[] frame(Map<String, Object> msg) {
@@ -85,79 +82,81 @@ final class Conn {
         }
     }
 
-    void close() {
-        closed = true;
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-            // nothing to do
+    /** In-order bytes of the phone's stream arrived (called on the UDP thread). */
+    synchronized void receive(byte[] bytes) {
+        if (bytes.length == 0 || badInput || closed) {
+            return;
         }
-        out.offer(POISON);
-    }
-
-    void writeLoop() {
-        try {
-            OutputStream os = socket.getOutputStream();
-            while (true) {
-                byte[] f = out.take();
-                if (f == POISON) {
-                    break;
-                }
-                os.write(f);
-                os.flush();
+        byte[] all = new byte[inbuf.length + bytes.length];
+        System.arraycopy(inbuf, 0, all, 0, inbuf.length);
+        System.arraycopy(bytes, 0, all, inbuf.length, bytes.length);
+        int pos = 0;
+        List<Map<String, Object>> frames = new ArrayList<>();
+        while (all.length - pos >= 4) {
+            int len = ByteBuffer.wrap(all, pos, 4).getInt();
+            if (len <= 0 || len > MAX_FRAME) {
+                badInput = true;
+                sendAndClose(error("bad_frame", "bad frame size"));
+                break;
             }
-        } catch (IOException | InterruptedException e) {
-            // connection is gone
-        } finally {
-            close();
+            if (all.length - pos - 4 < len) {
+                break;
+            }
+            try {
+                frames.add(Json.parseObject(new String(all, pos + 4, len, StandardCharsets.UTF_8)));
+            } catch (Json.JsonException e) {
+                badInput = true;
+                sendAndClose(error("bad_frame", "invalid json"));
+                break;
+            }
+            pos += 4 + len;
+        }
+        inbuf = badInput ? new byte[0] : java.util.Arrays.copyOfRange(all, pos, all.length);
+        inbox.addAll(frames);
+        if (!frames.isEmpty()) {
+            schedule();
         }
     }
 
-    void readLoop() {
+    private void schedule() {
+        if (draining.compareAndSet(false, true)) {
+            try {
+                exec.execute(this::drain);
+            } catch (RejectedExecutionException e) {
+                draining.set(false);
+            }
+        }
+    }
+
+    private void drain() {
         try {
-            DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
-            while (!closed && !graceful) {
-                int len = in.readInt();
-                if (len <= 0 || len > MAX_FRAME) {
-                    sendAndClose(error("bad_frame", "bad frame size"));
-                    return;
-                }
-                byte[] buf = in.readNBytes(len);
-                if (buf.length < len) {
-                    return; // peer closed in the middle of a frame
-                }
-                Map<String, Object> msg;
-                try {
-                    msg = Json.parseObject(new String(buf, StandardCharsets.UTF_8));
-                } catch (Json.JsonException e) {
-                    sendAndClose(error("bad_frame", "invalid json"));
+            Map<String, Object> m;
+            while ((m = inbox.poll()) != null) {
+                if (closed) {
                     return;
                 }
                 try {
-                    listener.onFrame(this, msg);
+                    listener.onFrame(this, m);
                 } catch (Throwable t) {
-                    // a handler bug must never kill the connection loop
+                    // a handler bug must never kill the connection
                     send(error("bad_frame", "internal error"));
                 }
             }
-        } catch (SocketTimeoutException e) {
-            // idle for too long
-        } catch (IOException e) {
-            // closed or reset
-        } catch (Throwable t) {
-            // never propagate
         } finally {
+            draining.set(false);
+            if (!inbox.isEmpty()) {
+                schedule();
+            }
+        }
+    }
+
+    void close() {
+        closed = true;
+        if (ended.compareAndSet(false, true)) {
             try {
                 listener.onClosed(this);
             } catch (Throwable ignored) {
                 // nothing to do
-            }
-            if (graceful && !closed) {
-                if (!out.offer(POISON)) {
-                    close();
-                }
-            } else {
-                close();
             }
         }
     }

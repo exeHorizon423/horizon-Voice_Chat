@@ -4,10 +4,10 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.nio.ByteBuffer
 
-/** Control-channel framing from docs/PROTOCOL.md: u32 big-endian length + UTF-8 JSON. No Android types. */
+/** Control framing from docs/PROTOCOL.md: u32 big-endian length + UTF-8 JSON, carried by the reliable UDP stream. No Android types. */
 object Protocol {
     const val MAX_FRAME = 16 * 1024
-    const val PROTO_VERSION = 1
+    const val PROTO_VERSION = 2
 
     class ProtocolException(message: String) : Exception(message)
 
@@ -24,8 +24,8 @@ object Protocol {
         return o
     }
 
-    fun hello(name: String, device: String): JSONObject =
-        msg("hello", "name" to name, "proto" to PROTO_VERSION, "device" to device)
+    fun hello(name: String, device: String, nonce: String): JSONObject =
+        msg("hello", "name" to name, "proto" to PROTO_VERSION, "device" to device, "nonce" to nonce)
 
     /** Collects bytes and returns every complete frame; keeps partial data for the next call. */
     class FrameReader {

@@ -7,8 +7,8 @@ import java.util.logging.Logger;
 /** Runs the voice server on its own with Alice, Bob and Carol whitelisted. For end-to-end tests without Paper. */
 public final class StandaloneServer {
     public static void main(String[] args) throws Exception {
-        int tcp = Integer.parseInt(args[0]);
-        int udp = Integer.parseInt(args[1]);
+        
+        int udp = Integer.parseInt(args[0]);
         List<String> names = List.of("Alice", "Bob", "Carol");
         PlayerDirectory dir = new PlayerDirectory() {
             public String canonicalName(String n) {
@@ -28,10 +28,10 @@ public final class StandaloneServer {
                 return false;
             }
         };
-        VoiceConfig cfg = VoiceConfig.of("Standalone", tcp, udp).withBindAddress("127.0.0.1");
+        VoiceConfig cfg = VoiceConfig.of("Standalone", udp).withBindAddress("127.0.0.1");
         VoiceServer s = new VoiceServer(cfg, dir, Logger.getLogger("HorizonVoice"));
         s.start();
-        System.out.println("Voice server listening: TCP " + s.tcpPort() + ", UDP " + s.udpPort());
+        System.out.println("Voice server listening: UDP " + s.udpPort());
         Thread.sleep(Long.MAX_VALUE);
     }
 }

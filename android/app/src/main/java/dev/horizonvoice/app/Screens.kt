@@ -319,9 +319,7 @@ fun errorText(code: String?): String = when (code) {
 @Composable
 fun ServerScreen(prefs: Prefs, onDone: () -> Unit) {
     var host by rememberSaveable { mutableStateOf(prefs.host) }
-    var tcp by rememberSaveable { mutableStateOf(prefs.tcpPort.toString()) }
-    var udp by rememberSaveable { mutableStateOf(prefs.udpPort.toString()) }
-    var udpEdited by rememberSaveable { mutableStateOf(false) }
+    var port by rememberSaveable { mutableStateOf(prefs.udpPort.toString()) }
     var user by rememberSaveable { mutableStateOf(prefs.userName) }
     var checking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -334,33 +332,19 @@ fun ServerScreen(prefs: Prefs, onDone: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         OutlinedTextField(host, { host = it.trim() }, label = { Text(stringResource(R.string.server_ip)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                tcp,
-                {
-                    tcp = it.filter(Char::isDigit).take(5)
-                    if (!udpEdited) udp = ((tcp.toIntOrNull() ?: 0) + 1).toString()
-                },
-                label = { Text(stringResource(R.string.server_tcp)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                udp,
-                { udp = it.filter(Char::isDigit).take(5); udpEdited = true },
-                label = { Text(stringResource(R.string.server_udp)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(1f),
-            )
-        }
+        OutlinedTextField(
+            port,
+            { port = it.filter(Char::isDigit).take(5) },
+            label = { Text(stringResource(R.string.server_udp)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(user, { user = it.trim() }, label = { Text(stringResource(R.string.server_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(20.dp))
-        val tcpPort = tcp.toIntOrNull()
-        val udpPort = udp.toIntOrNull()
-        val valid = host.isNotBlank() && user.isNotBlank() && tcpPort in 1..65535 && udpPort in 1..65535
+        val udpPort = port.toIntOrNull()
+        val valid = host.isNotBlank() && user.isNotBlank() && udpPort in 1..65535
         Button(
             enabled = valid && !checking,
             modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -368,11 +352,10 @@ fun ServerScreen(prefs: Prefs, onDone: () -> Unit) {
                 checking = true
                 error = null
                 scope.launch {
-                    val code = withContext(Dispatchers.IO) { ControlClient.check(host, tcpPort!!, user) }
+                    val code = withContext(Dispatchers.IO) { ControlClient.check(host, udpPort!!, user) }
                     checking = false
                     if (code == null) {
                         prefs.host = host
-                        prefs.tcpPort = tcpPort!!
                         prefs.udpPort = udpPort!!
                         prefs.userName = user
                         onDone()

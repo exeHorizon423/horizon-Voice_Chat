@@ -55,7 +55,6 @@ PY
 cp "$PLUGIN_JAR" plugins/
 cat > plugins/HorizonVoice/config.yml <<CFG
 public-ip: "127.0.0.1"
-tcp-port: $PORT
 udp-port: $PORT
 server-name: "CI Paper"
 allow-second-device: false
@@ -72,7 +71,7 @@ for i in $(seq 1 90); do
   sleep 4
 done
 if ! grep -q "Done (" "$ROOT/paper.log"; then echo "Paper did not finish starting"; tail -60 "$ROOT/paper.log"; exit 1; fi
-if ! grep -q "Voice server listening: TCP $PORT, UDP $PORT" "$ROOT/paper.log"; then
+if ! grep -q "Voice server listening on UDP port $PORT" "$ROOT/paper.log"; then
   echo "The plugin did not report that it is listening"; grep -i -B2 -A8 "horizonvoice" "$ROOT/paper.log" | head -60; exit 1
 fi
 sleep 8 # the plugin refreshes its whitelist snapshot every 5 seconds
@@ -81,8 +80,8 @@ echo "Paper is up with the plugin"
 
 # --- the /voice command shows the setup message (console output is plain text)
 echo "voice" >> "$ROOT/console.in"
-for i in $(seq 1 10); do grep -q "UDP port: $PORT" "$ROOT/paper.log" && break; sleep 1; done
-for want in "Horizon Voice Chat" "https://github.com/exeHorizon423/horizon-Voice_Chat" "IP: 127.0.0.1" "TCP port: $PORT" "UDP port: $PORT"; do
+for i in $(seq 1 10); do grep -qF "Port (UDP): $PORT" "$ROOT/paper.log" && break; sleep 1; done
+for want in "Horizon Voice Chat" "https://github.com/exeHorizon423/horizon-Voice_Chat" "IP: 127.0.0.1" "Port (UDP): $PORT"; do
   if ! grep -qF "$want" "$ROOT/paper.log"; then echo "The /voice message is missing: $want"; tail -40 "$ROOT/paper.log"; exit 1; fi
 done
 echo "/voice shows the setup message"

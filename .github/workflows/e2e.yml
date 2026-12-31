@@ -42,7 +42,7 @@ jobs:
         working-directory: core
         env:
           HV_E2E_HOST: 127.0.0.1
-          HV_E2E_TCP: ${{ env.VOICE_PORT }}
+          HV_E2E_PORT: ${{ env.VOICE_PORT }}
         run: cargo test --release --test real_server -- --nocapture
 
       - uses: actions/setup-java@v4
@@ -59,7 +59,7 @@ jobs:
       - name: The app's connection check against the real server
         working-directory: android
         env:
-          HV_E2E_TCP: ${{ env.VOICE_PORT }}
+          HV_E2E_PORT: ${{ env.VOICE_PORT }}
         run: gradle testDebugUnitTest --tests '*ConnectionCheckTest' --no-daemon
 
       - name: Show that the real-server checks ran and were not skipped

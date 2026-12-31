@@ -1,7 +1,7 @@
 //! End-to-end test against a real running server (Paper + the Horizon Voice plugin).
 //!
-//! It does nothing unless HV_E2E_TCP is set. CI starts Paper, then runs:
-//!   HV_E2E_HOST=127.0.0.1 HV_E2E_TCP=24551 cargo test --release --test real_server -- --nocapture
+//! It does nothing unless HV_E2E_PORT is set. CI starts Paper, then runs:
+//!   HV_E2E_HOST=127.0.0.1 HV_E2E_PORT=24551 cargo test --release --test real_server -- --nocapture
 //! The names Alice, Bob and Carol must be whitelisted on that server.
 //!
 //! Each phone here is the real Rust engine (the same one the app loads) plus the same control
@@ -9,46 +9,227 @@
 //! voice in both directions, and a group call where three phones hear each other.
 
 use horizon_voice_jni::engine::Engine;
+use horizon_voice_jni::wire::{Cipher, DIR_CLIENT_TO_SERVER, DIR_SERVER_TO_CLIENT};
 use serde_json::{json, Value};
-use std::io::{ErrorKind, Read, Write};
-use std::net::TcpStream;
+use std::collections::BTreeMap;
+use std::net::UdpSocket;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const FRAME: usize = 960;
+const SEGMENT: usize = 1000;
+const WINDOW: usize = 32 * SEGMENT;
+const RTO: Duration = Duration::from_millis(300);
+const CTRL_BIT: u64 = 1 << 63;
 
 fn env() -> Option<(String, u16)> {
-    let port: u16 = std::env::var("HV_E2E_TCP").ok()?.parse().ok()?;
+    let port: u16 = std::env::var("HV_E2E_PORT").ok()?.parse().ok()?;
     Some((std::env::var("HV_E2E_HOST").unwrap_or_else(|_| "127.0.0.1".into()), port))
 }
 
-struct Ctl(TcpStream);
+/// The reliable byte stream of docs/PROTOCOL.md, written again here (a third implementation next
+/// to the Java server's and the app's) so this test proves they agree on the bytes.
+struct Stream {
+    buf: Vec<u8>,
+    base: u64,
+    next_send: u64,
+    last_tx: Instant,
+    rcv_next: u64,
+    pending: BTreeMap<u64, Vec<u8>>,
+    out: Vec<Vec<u8>>,
+}
+
+impl Stream {
+    fn new() -> Stream {
+        Stream { buf: vec![], base: 0, next_send: 0, last_tx: Instant::now(), rcv_next: 0, pending: BTreeMap::new(), out: vec![] }
+    }
+
+    fn write(&mut self, data: &[u8]) {
+        self.buf.extend_from_slice(data);
+        self.pump();
+    }
+
+    fn pump(&mut self) {
+        while (self.next_send - self.base) < WINDOW as u64 && (self.next_send - self.base) < self.buf.len() as u64 {
+            let from = (self.next_send - self.base) as usize;
+            let len = SEGMENT.min(self.buf.len() - from);
+            let mut p = vec![3u8];
+            p.extend_from_slice(&self.next_send.to_be_bytes());
+            p.extend_from_slice(&self.buf[from..from + len]);
+            if self.next_send == self.base {
+                self.last_tx = Instant::now();
+            }
+            self.next_send += len as u64;
+            self.out.push(p);
+        }
+    }
+
+    fn on_ack(&mut self, next: u64) {
+        if next <= self.base || next > self.base + self.buf.len() as u64 {
+            return;
+        }
+        self.buf.drain(..(next - self.base) as usize);
+        self.base = next;
+        self.next_send = self.next_send.max(self.base);
+        self.last_tx = Instant::now();
+        self.pump();
+    }
+
+    fn tick(&mut self) {
+        if !self.buf.is_empty() && self.last_tx.elapsed() >= RTO {
+            self.next_send = self.base;
+            self.last_tx = Instant::now();
+            self.pump();
+        }
+    }
+
+    fn on_segment(&mut self, off: u64, data: &[u8]) -> Vec<u8> {
+        let mut got = vec![];
+        if !data.is_empty() && off + data.len() as u64 > self.rcv_next && off < self.rcv_next + 64_000 {
+            if off <= self.rcv_next {
+                got.extend_from_slice(&data[(self.rcv_next - off) as usize..]);
+                self.rcv_next += got.len() as u64;
+                while let Some((&o, _)) = self.pending.iter().next() {
+                    if o > self.rcv_next {
+                        break;
+                    }
+                    let seg = self.pending.remove(&o).unwrap();
+                    if o + seg.len() as u64 > self.rcv_next {
+                        let add = &seg[(self.rcv_next - o) as usize..];
+                        got.extend_from_slice(add);
+                        self.rcv_next += add.len() as u64;
+                    }
+                }
+            } else {
+                self.pending.insert(off, data.to_vec());
+            }
+        }
+        let mut ack = vec![4u8];
+        ack.extend_from_slice(&self.rcv_next.to_be_bytes());
+        self.out.push(ack);
+        got
+    }
+}
+
+struct Inner {
+    stream: Stream,
+    cipher: Cipher,
+    ctr: u64,
+}
+
+/// A control connection: login datagram, then the reliable stream, pumped by a background thread.
+struct Ctl {
+    sock: Arc<UdpSocket>,
+    inner: Arc<Mutex<Inner>>,
+    rx: Receiver<Value>,
+    stop: Arc<AtomicBool>,
+    welcome: Value,
+}
+
+fn flush(sock: &UdpSocket, inner: &mut Inner) {
+    let outs: Vec<Vec<u8>> = inner.stream.out.drain(..).collect();
+    for pt in outs {
+        inner.ctr += 1;
+        if let Some(d) = inner.cipher.seal(inner.ctr | CTRL_BIT, DIR_CLIENT_TO_SERVER, &pt) {
+            let _ = sock.send(&d);
+        }
+    }
+}
+
+/// Send the plaintext hello and return the server's plaintext answer.
+fn hello(host: &str, port: u16, name: &str) -> (UdpSocket, Value) {
+    let sock = UdpSocket::bind("0.0.0.0:0").unwrap();
+    sock.connect((host, port)).unwrap();
+    let mut d = vec![2u8];
+    d.extend_from_slice(json!({"t":"hello","name":name,"proto":2,"device":"rust-e2e","nonce":"rust"}).to_string().as_bytes());
+    sock.send(&d).unwrap();
+    sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut buf = [0u8; 2048];
+    loop {
+        let n = sock.recv(&mut buf).expect("no answer to the hello datagram");
+        if n > 1 && buf[0] == 2 {
+            return (sock, serde_json::from_slice(&buf[1..n]).unwrap());
+        }
+    }
+}
 
 impl Ctl {
-    fn connect(host: &str, port: u16) -> Ctl {
-        let s = TcpStream::connect((host, port)).expect("TCP connect to the voice port");
-        s.set_nodelay(true).ok();
-        Ctl(s)
+    fn connect(host: &str, port: u16, name: &str) -> Result<Ctl, Value> {
+        let (sock, w) = hello(host, port, name);
+        if w["t"] != "welcome" {
+            return Err(w);
+        }
+        let session = w["session"].as_u64().unwrap() as u32;
+        let key = base64_decode(w["key"].as_str().unwrap());
+        let sock = Arc::new(sock);
+        let inner = Arc::new(Mutex::new(Inner { stream: Stream::new(), cipher: Cipher::new(&key, session), ctr: 0 }));
+        let (tx, rx) = channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let (sock, inner, stop) = (sock.clone(), inner.clone(), stop.clone());
+            std::thread::spawn(move || {
+                let mut inbuf: Vec<u8> = vec![];
+                let mut buf = [0u8; 2048];
+                sock.set_read_timeout(Some(Duration::from_millis(40))).unwrap();
+                while !stop.load(Ordering::Relaxed) {
+                    if let Ok(n) = sock.recv(&mut buf) {
+                        let mut g = inner.lock().unwrap();
+                        if let Some((ctr, pt)) = g.cipher.open(&buf[..n], DIR_SERVER_TO_CLIENT) {
+                            if ctr & CTRL_BIT != 0 && !pt.is_empty() {
+                                match pt[0] {
+                                    3 if pt.len() > 9 => {
+                                        let off = u64::from_be_bytes(pt[1..9].try_into().unwrap());
+                                        let got = g.stream.on_segment(off, &pt[9..]);
+                                        inbuf.extend_from_slice(&got);
+                                        while inbuf.len() >= 4 {
+                                            let len = u32::from_be_bytes(inbuf[..4].try_into().unwrap()) as usize;
+                                            if inbuf.len() < 4 + len {
+                                                break;
+                                            }
+                                            let v: Value = serde_json::from_slice(&inbuf[4..4 + len]).unwrap();
+                                            inbuf.drain(..4 + len);
+                                            let _ = tx.send(v);
+                                        }
+                                    }
+                                    4 if pt.len() == 9 => g.stream.on_ack(u64::from_be_bytes(pt[1..9].try_into().unwrap())),
+                                    5 => {
+                                        let _ = tx.send(json!({"t":"__closed"}));
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                        flush(&sock, &mut g);
+                    }
+                    let mut g = inner.lock().unwrap();
+                    g.stream.tick();
+                    flush(&sock, &mut g);
+                }
+            });
+        }
+        Ok(Ctl { sock, inner, rx, stop, welcome: w })
     }
 
     fn send(&mut self, v: Value) {
         let b = v.to_string().into_bytes();
-        self.0.write_all(&(b.len() as u32).to_be_bytes()).unwrap();
-        self.0.write_all(&b).unwrap();
+        let mut frame = (b.len() as u32).to_be_bytes().to_vec();
+        frame.extend_from_slice(&b);
+        let mut g = self.inner.lock().unwrap();
+        g.stream.write(&frame);
+        flush(&self.sock, &mut g);
     }
 
     fn recv(&mut self, ms: u64) -> Option<Value> {
-        self.0.set_read_timeout(Some(Duration::from_millis(ms))).unwrap();
-        let mut h = [0u8; 4];
-        match self.0.read_exact(&mut h) {
-            Ok(()) => {}
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => return None,
-            Err(e) => panic!("control connection broke: {e}"),
+        match self.rx.recv_timeout(Duration::from_millis(ms)) {
+            Ok(v) => {
+                assert!(v["t"] != "__closed", "the server ended the session");
+                Some(v)
+            }
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(e) => panic!("control channel broke: {e}"),
         }
-        let n = u32::from_be_bytes(h) as usize;
-        let mut body = vec![0u8; n];
-        self.0.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        self.0.read_exact(&mut body).unwrap();
-        Some(serde_json::from_slice(&body).unwrap())
     }
 
     /// Wait for a message of `kind` that satisfies `pred`; panics after 8 s.
@@ -65,6 +246,17 @@ impl Ctl {
     }
 }
 
+impl Drop for Ctl {
+    fn drop(&mut self) {
+        // tell the server we are leaving (kind 5), then stop the pump thread
+        if let Ok(mut g) = self.inner.lock() {
+            g.stream.out.push(vec![5u8]);
+            flush(&self.sock, &mut g);
+        }
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
 struct Phone {
     name: &'static str,
     ctl: Ctl,
@@ -73,14 +265,11 @@ struct Phone {
 }
 
 fn login(host: &str, port: u16, name: &'static str) -> Phone {
-    let mut ctl = Ctl::connect(host, port);
-    ctl.send(json!({"t":"hello","name":name,"proto":1,"device":"rust-e2e"}));
-    let w = ctl.expect("welcome", |_| true);
-    let session = w["session"].as_u64().expect("session") as u32;
-    let key = base64_decode(w["key"].as_str().expect("key"));
-    let udp = w["udp_port"].as_u64().expect("udp_port") as u16;
+    let ctl = Ctl::connect(host, port, name).unwrap_or_else(|e| panic!("login of {name} failed: {e}"));
+    let session = ctl.welcome["session"].as_u64().expect("session") as u32;
+    let key = base64_decode(ctl.welcome["key"].as_str().expect("key"));
     let engine = Engine::new().unwrap();
-    engine.start(host, udp, session, &key).expect("engine start");
+    engine.start(host, port, session, &key).expect("engine start");
     Phone { name, ctl, engine, phase: 0.0 }
 }
 
@@ -143,15 +332,13 @@ const HEARD: f32 = 400.0; // a 9000-amplitude tone that came through Opus is far
 #[test]
 fn real_server_login_calls_groups_and_voice() {
     let Some((host, port)) = env() else {
-        eprintln!("HV_E2E_TCP not set: skipping the real-server test");
+        eprintln!("HV_E2E_PORT not set: skipping the real-server test");
         return;
     };
 
     // A name that is not on the whitelist is refused, with a clear code.
     {
-        let mut c = Ctl::connect(&host, port);
-        c.send(json!({"t":"hello","name":"Mallory","proto":1,"device":"rust-e2e"}));
-        let e = c.expect("error", |_| true);
+        let (_s, e) = hello(&host, port, "Mallory");
         assert_eq!(e["code"], "not_whitelisted", "{e}");
         println!("ok: non-whitelisted name refused");
     }

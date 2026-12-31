@@ -65,7 +65,7 @@ public final class TestMain {
     public static void main(String[] args) {
         Logger.getLogger("HorizonVoice").setLevel(Level.WARNING);
         run("json parse and write", TestMain::testJson);
-        run("frame limits and bad input", TestMain::testFrames);
+        run("login, frame limits, bad input", TestMain::testFrames);
         run("whitelist and welcome", TestMain::testHello);
         run("name_in_use / second device", TestMain::testNameInUse);
         run("players list", TestMain::testPlayers);
@@ -73,7 +73,10 @@ public final class TestMain {
         run("friends are saved to disk", TestMain::testPersistence);
         run("call flow", TestMain::testCalls);
         run("ring timeout", TestMain::testRingTimeout);
-        run("timeouts (hello, idle)", TestMain::testTimeouts);
+        run("timeouts (idle)", TestMain::testTimeouts);
+        run("login repeat and flood", () -> { testHelloRepeat(); testHelloFlood(); });
+        run("reliable stream under loss", TestMain::testStreamLoss);
+        run("flows under 30% loss", TestMain::testLossyLogin);
         run("setup message helpers", TestMain::testSetupInfo);
         run("udp relay round trip", TestMain::testUdp);
         run("udp not relayed without call", TestMain::testUdpNoCall);
@@ -119,7 +122,7 @@ public final class TestMain {
     }
 
     static VoiceServer server() throws IOException {
-        return server(VoiceConfig.of("Test Server", 0, 0));
+        return server(VoiceConfig.of("Test Server", 0));
     }
 
     static Map<String, Object> parse(String json) {
@@ -130,46 +133,200 @@ public final class TestMain {
         }
     }
 
-    /** A fake phone with its own independent implementation of the wire format. */
+    /**
+     * A fake phone. Control runs on one UDP socket, voice on another one (as in the app), so the
+     * server has to keep two addresses per phone. {@link #loss} drops that share of the datagrams
+     * this phone would send or receive on the control socket.
+     */
     static final class Client implements AutoCloseable {
-        final Socket sock;
-        final DataInputStream in;
-        final DataOutputStream out;
+        static final InetAddress LOCAL;
+
+        static {
+            try {
+                LOCAL = InetAddress.getByName("127.0.0.1");
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        final int port;
+        DatagramSocket ctrl;
         int sid;
         byte[] key;
         int serverUdpPort;
         DatagramSocket udp;
         long counter;
+        long ctrlCounter;
+        double loss;
+        final Random lossRnd = new Random(7);
+        ReliableStream stream;
+        byte[] inbuf = new byte[0];
+        final java.util.ArrayDeque<Map<String, Object>> frames = new java.util.ArrayDeque<>();
+        volatile boolean closedByServer;
+        /** Every frame received so far, for tests that drive several phones from one thread. */
+        final List<Map<String, Object>> log = new ArrayList<>();
 
-        Client(int tcpPort) throws IOException {
-            sock = new Socket(InetAddress.getByName("127.0.0.1"), tcpPort);
-            in = new DataInputStream(sock.getInputStream());
-            out = new DataOutputStream(sock.getOutputStream());
+        boolean saw(String type, Predicate<Map<String, Object>> p) {
+            for (Map<String, Object> m : log) {
+                if (type.equals(m.get("t")) && p.test(m)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
-        void sendRawFrame(byte[] payload) throws IOException {
-            out.writeInt(payload.length);
-            out.write(payload);
-            out.flush();
+        String nonce = "n" + System.nanoTime();
+        Map<String, Object> reply;
+
+        Client(int port) throws IOException {
+            this.port = port;
+            ctrl = new DatagramSocket(0, LOCAL);
+        }
+
+        // ---- login (plaintext datagram, 2 + JSON) ----
+
+        void rawHello(String json) throws IOException {
+            byte[] j = json.getBytes(StandardCharsets.UTF_8);
+            byte[] d = new byte[1 + j.length];
+            d[0] = 2;
+            System.arraycopy(j, 0, d, 1, j.length);
+            ctrl.send(new DatagramPacket(d, d.length, LOCAL, port));
+        }
+
+        void hello(String name, String device) throws IOException {
+            rawHello("{\"t\":\"hello\",\"name\":\"" + name + "\",\"proto\":2,\"device\":\"" + device
+                    + "\",\"nonce\":\"" + nonce + "\"}");
+        }
+
+        /** The next plaintext login answer (welcome or error), or null on timeout. */
+        Map<String, Object> helloReply(int ms) throws IOException {
+            long end = System.currentTimeMillis() + ms;
+            while (true) {
+                long left = end - System.currentTimeMillis();
+                if (left <= 0) {
+                    return null;
+                }
+                ctrl.setSoTimeout((int) left);
+                byte[] buf = new byte[2048];
+                DatagramPacket p = new DatagramPacket(buf, buf.length);
+                try {
+                    ctrl.receive(p);
+                } catch (SocketTimeoutException e) {
+                    return null;
+                }
+                if (p.getLength() >= 2 && buf[0] == 2) {
+                    return parse(new String(buf, 1, p.getLength() - 1, StandardCharsets.UTF_8));
+                }
+            }
+        }
+
+        void start(Map<String, Object> w) {
+            sid = ((Long) w.get("session")).intValue();
+            key = Base64.getDecoder().decode((String) w.get("key"));
+            serverUdpPort = ((Long) w.get("udp_port")).intValue();
+            try {
+                udp = new DatagramSocket(0, LOCAL);
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+            stream = new ReliableStream(pt -> sendCtrl(pt));
+        }
+
+        // ---- control stream ----
+
+        void sendCtrl(byte[] plaintext) {
+            try {
+                if (loss > 0 && lossRnd.nextDouble() < loss) {
+                    return;
+                }
+                byte[] d = packet(++ctrlCounter | Long.MIN_VALUE, plaintext);
+                ctrl.send(new DatagramPacket(d, d.length, LOCAL, serverUdpPort));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        void sendRawFrame(byte[] payload) {
+            stream.write(ByteBuffer.allocate(4 + payload.length).putInt(payload.length).put(payload).array(),
+                    Conn.now());
         }
 
         void send(String json) throws IOException {
             sendRawFrame(json.getBytes(StandardCharsets.UTF_8));
         }
 
-        /** Next frame, or null on timeout. Throws EOFException/IOException when the peer closed. */
+        /** Next frame, or null on timeout. Keeps the stream running (acks, retransmits) while it waits. */
         Map<String, Object> read(int ms) throws IOException {
-            sock.setSoTimeout(ms);
-            try {
-                int len = in.readInt();
-                byte[] b = in.readNBytes(len);
-                if (b.length < len) {
-                    throw new EOFException();
+            long end = System.currentTimeMillis() + ms;
+            while (true) {
+                if (!frames.isEmpty()) {
+                    return frames.poll();
                 }
-                return parse(new String(b, StandardCharsets.UTF_8));
-            } catch (SocketTimeoutException e) {
-                return null;
+                long left = end - System.currentTimeMillis();
+                if (left <= 0 || closedByServer) {
+                    return null;
+                }
+                stream.tick(Conn.now());
+                ctrl.setSoTimeout((int) Math.max(1, Math.min(left, 50)));
+                byte[] buf = new byte[2048];
+                DatagramPacket p = new DatagramPacket(buf, buf.length);
+                try {
+                    ctrl.receive(p);
+                } catch (SocketTimeoutException e) {
+                    continue;
+                }
+                if (loss > 0 && lossRnd.nextDouble() < loss) {
+                    continue;
+                }
+                try {
+                    onCtrlDatagram(buf, p.getLength());
+                } catch (Exception e) {
+                    throw new IOException(e);
+                }
             }
+        }
+
+        void onCtrlDatagram(byte[] buf, int len) throws Exception {
+            ByteBuffer bb = ByteBuffer.wrap(buf, 0, len);
+            if (bb.get() != 1 || bb.getInt() != sid) {
+                return;
+            }
+            long ctr = bb.getLong();
+            if (ctr >= 0) {
+                return;
+            }
+            byte[] header = Arrays.copyOfRange(buf, 0, 13);
+            byte[] pt;
+            try {
+                pt = aead(Cipher.DECRYPT_MODE, key, 1, ctr, header, buf, 13, len - 13);
+            } catch (java.security.GeneralSecurityException e) {
+                return;
+            }
+            if (pt[0] == 3) {
+                byte[] got = stream.onSegment(ReliableStream.getLong(pt, 1), pt, 9, pt.length - 9);
+                feed(got);
+            } else if (pt[0] == 4) {
+                stream.onAck(ReliableStream.getLong(pt, 1), Conn.now());
+            } else if (pt[0] == 5) {
+                closedByServer = true;
+            }
+        }
+
+        void feed(byte[] bytes) {
+            byte[] all = Arrays.copyOf(inbuf, inbuf.length + bytes.length);
+            System.arraycopy(bytes, 0, all, inbuf.length, bytes.length);
+            int pos = 0;
+            while (all.length - pos >= 4) {
+                int n = ByteBuffer.wrap(all, pos, 4).getInt();
+                if (all.length - pos - 4 < n) {
+                    break;
+                }
+                Map<String, Object> f = parse(new String(all, pos + 4, n, StandardCharsets.UTF_8));
+                frames.add(f);
+                log.add(f);
+                pos += 4 + n;
+            }
+            inbuf = Arrays.copyOfRange(all, pos, all.length);
         }
 
         Map<String, Object> expect(String type) throws IOException {
@@ -177,7 +334,7 @@ public final class TestMain {
         }
 
         Map<String, Object> expectWhere(String type, Predicate<Map<String, Object>> p) throws IOException {
-            long end = System.currentTimeMillis() + 3000;
+            long end = System.currentTimeMillis() + 5000;
             while (System.currentTimeMillis() < end) {
                 Map<String, Object> m = read(300);
                 if (m != null && type.equals(m.get("t")) && p.test(m)) {
@@ -187,31 +344,30 @@ public final class TestMain {
             throw new IllegalStateException("did not receive " + type);
         }
 
-        /** True when the server closed the connection within ms. */
-        boolean closedWithin(int ms) {
+        /** True when the server told us the session is over within ms. */
+        boolean closedWithin(int ms) throws IOException {
             long end = System.currentTimeMillis() + ms;
-            try {
-                while (System.currentTimeMillis() < end) {
-                    read(100);
+            while (System.currentTimeMillis() < end) {
+                if (closedByServer) {
+                    return true;
                 }
-                return false;
-            } catch (IOException e) {
-                return true;
+                read(50);
             }
+            return closedByServer;
         }
 
         static Client login(VoiceServer s, String name, String device) throws IOException {
-            Client c = new Client(s.tcpPort());
-            c.send("{\"t\":\"hello\",\"name\":\"" + name + "\",\"proto\":1,\"device\":\"" + device + "\"}");
-            Map<String, Object> w = c.expect("welcome");
-            c.sid = ((Long) w.get("session")).intValue();
-            c.key = Base64.getDecoder().decode((String) w.get("key"));
-            c.serverUdpPort = ((Long) w.get("udp_port")).intValue();
-            c.udp = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"));
+            Client c = new Client(s.udpPort());
+            c.hello(name, device);
+            Map<String, Object> w = c.helloReply(3000);
+            if (w == null || !"welcome".equals(w.get("t"))) {
+                throw new IllegalStateException("no welcome: " + w);
+            }
+            c.start(w);
             return c;
         }
 
-        // ---- UDP, implemented from docs/PROTOCOL.md without using PacketCrypto ----
+        // ---- voice, implemented from docs/PROTOCOL.md without using PacketCrypto ----
 
         static byte[] aead(int mode, byte[] key, int dir, long ctr, byte[] header, byte[] data, int off, int len)
                 throws Exception {
@@ -222,17 +378,21 @@ public final class TestMain {
             return c.doFinal(data, off, len);
         }
 
-        byte[] packet(long ctr, int kind, byte[] payload) throws Exception {
-            byte[] pt = new byte[1 + payload.length];
-            pt[0] = (byte) kind;
-            System.arraycopy(payload, 0, pt, 1, payload.length);
+        byte[] packet(long ctr, byte[] pt) throws Exception {
             byte[] header = ByteBuffer.allocate(13).put((byte) 1).putInt(sid).putLong(ctr).array();
             byte[] ct = aead(Cipher.ENCRYPT_MODE, key, 0, ctr, header, pt, 0, pt.length);
             return ByteBuffer.allocate(13 + ct.length).put(header).put(ct).array();
         }
 
+        byte[] packet(long ctr, int kind, byte[] payload) throws Exception {
+            byte[] pt = new byte[1 + payload.length];
+            pt[0] = (byte) kind;
+            System.arraycopy(payload, 0, pt, 1, payload.length);
+            return packet(ctr, pt);
+        }
+
         void udpRaw(byte[] datagram) throws IOException {
-            udp.send(new DatagramPacket(datagram, datagram.length, InetAddress.getByName("127.0.0.1"), serverUdpPort));
+            udp.send(new DatagramPacket(datagram, datagram.length, LOCAL, serverUdpPort));
         }
 
         void udpSend(long ctr, int kind, byte[] payload) throws Exception {
@@ -243,7 +403,7 @@ public final class TestMain {
             return ++counter;
         }
 
-        /** Receive one datagram from the server and decrypt it; null on timeout or bad packet. */
+        /** Receive one voice datagram from the server and decrypt it; null on timeout or bad packet. */
         byte[] udpRecv(int ms) throws Exception {
             udp.setSoTimeout(ms);
             byte[] buf = new byte[2048];
@@ -273,13 +433,17 @@ public final class TestMain {
             return n;
         }
 
+        /** Tell the server we are leaving (kind 5 on the control channel). */
+        void logout() {
+            sendCtrl(new byte[] {5});
+        }
+
         @Override
         public void close() {
-            try {
-                sock.close();
-            } catch (IOException ignored) {
-                // nothing to do
+            if (stream != null && !ctrl.isClosed()) {
+                logout();
             }
+            ctrl.close();
             if (udp != null) {
                 udp.close();
             }
@@ -401,49 +565,32 @@ public final class TestMain {
     static void testFrames() throws Exception {
         VoiceServer s = server();
         try {
-            // size too big
-            try (Client c = new Client(s.tcpPort())) {
-                c.out.write(frameBytes(Conn.MAX_FRAME + 1));
-                c.out.flush();
-                Map<String, Object> e = c.expect("error");
-                check("bad_frame".equals(e.get("code")), "oversize frame gets bad_frame");
-                check(c.closedWithin(2000), "oversize frame closes the connection");
-            }
-            // size zero
-            try (Client c = new Client(s.tcpPort())) {
-                c.out.write(frameBytes(0));
-                c.out.flush();
-                check("bad_frame".equals(c.expect("error").get("code")), "zero-length frame rejected");
-                check(c.closedWithin(2000), "zero-length frame closes");
-            }
-            // invalid json and non-object
-            for (String bad : new String[] {"{bad", "[1,2]", "null", "\"x\""}) {
-                try (Client c = new Client(s.tcpPort())) {
-                    c.send(bad);
-                    check("bad_frame".equals(c.expect("error").get("code")), "invalid json gets bad_frame: " + bad);
-                    check(c.closedWithin(2000), "invalid json closes: " + bad);
+            // anything that is not a valid hello gets no answer at all
+            try (Client c = new Client(s.udpPort())) {
+                for (String bad : new String[] {"{bad", "[1,2]", "null", "\"x\"", "{\"t\":\"ping\",\"n\":1}", "{}"}) {
+                    c.rawHello(bad);
+                    check(c.helloReply(200) == null, "no answer to a bad login datagram: " + bad);
                 }
-            }
-            // anything before hello
-            try (Client c = new Client(s.tcpPort())) {
-                c.send("{\"t\":\"ping\",\"n\":1}");
-                check("bad_frame".equals(c.expect("error").get("code")), "frame before hello rejected");
-                check(c.closedWithin(2000), "frame before hello closes");
+                c.ctrl.send(new DatagramPacket(new byte[40], 40, Client.LOCAL, s.udpPort()));
+                check(c.helloReply(200) == null, "no answer to garbage");
             }
             // proto and name validation in hello
             for (String h : new String[] {
-                "{\"t\":\"hello\",\"name\":\"Alice\",\"proto\":2}",
+                "{\"t\":\"hello\",\"name\":\"Alice\",\"proto\":1}",
+                "{\"t\":\"hello\",\"name\":\"Alice\",\"proto\":3}",
                 "{\"t\":\"hello\",\"name\":\"Alice\"}",
-                "{\"t\":\"hello\",\"name\":5,\"proto\":1}",
-                "{\"t\":\"hello\",\"proto\":1}",
-                "{\"t\":\"hello\",\"name\":\"" + "x".repeat(33) + "\",\"proto\":1}",
-                "{\"t\":\"hello\",\"name\":\"Al\\u0000ice\",\"proto\":1}"}) {
-                try (Client c = new Client(s.tcpPort())) {
-                    c.send(h);
-                    check("bad_frame".equals(c.expect("error").get("code")), "bad hello rejected: " + h);
+                "{\"t\":\"hello\",\"name\":5,\"proto\":2}",
+                "{\"t\":\"hello\",\"proto\":2}",
+                "{\"t\":\"hello\",\"name\":\"" + "x".repeat(33) + "\",\"proto\":2}",
+                "{\"t\":\"hello\",\"name\":\"Al\\u0000ice\",\"proto\":2}"}) {
+                try (Client c = new Client(s.udpPort())) {
+                    c.rawHello(h);
+                    Map<String, Object> r = c.helloReply(1000);
+                    check(r != null && "error".equals(r.get("t")), "bad hello rejected: " + h);
+                    check(s.onlineCount() == 0, "bad hello creates no session");
                 }
             }
-            // a frame of exactly the maximum size is accepted
+            // a frame of exactly the maximum size is accepted (17 segments)
             try (Client c = Client.login(s, "Alice", "d")) {
                 String pre = "{\"t\":\"ping\",\"n\":7,\"pad\":\"";
                 String post = "\"}";
@@ -451,12 +598,28 @@ public final class TestMain {
                 c.send(pre + "a".repeat(pad) + post);
                 check(Long.valueOf(7).equals(c.expect("pong").get("n")), "frame of exactly 16 KiB accepted");
             }
+            // a frame that claims to be too big, or empty, ends the session with bad_frame
+            for (int bad : new int[] {Conn.MAX_FRAME + 1, 0, -5}) {
+                try (Client c = Client.login(s, "Alice", "d")) {
+                    c.stream.write(frameBytes(bad), Conn.now());
+                    check("bad_frame".equals(c.expect("error").get("code")), "frame size " + bad + " gets bad_frame");
+                    check(c.closedWithin(3000), "frame size " + bad + " closes the session");
+                }
+            }
+            // invalid json inside the stream
+            for (String bad : new String[] {"{bad", "[1,2]", "null", "\"x\""}) {
+                try (Client c = Client.login(s, "Alice", "d")) {
+                    c.send(bad);
+                    check("bad_frame".equals(c.expect("error").get("code")), "invalid json gets bad_frame: " + bad);
+                    check(c.closedWithin(3000), "invalid json closes: " + bad);
+                }
+            }
             // wrong types never kill the connection
             try (Client c = Client.login(s, "Alice", "d")) {
                 String[] junk = {
                     "{\"t\":5}", "{\"t\":\"nope\"}", "{\"t\":\"friend_add\",\"name\":5}", "{\"t\":\"friend_add\"}",
                     "{\"t\":\"call_start\",\"name\":null}", "{\"t\":\"friend_accept\",\"name\":\"" + "y".repeat(100) + "\"}",
-                    "{\"t\":\"call_end\",\"name\":[1]}", "{\"t\":\"hello\",\"name\":\"Alice\",\"proto\":1}",
+                    "{\"t\":\"call_end\",\"name\":[1]}", "{\"t\":\"hello\",\"name\":\"Alice\",\"proto\":2}",
                     "{\"t\":\"ping\",\"n\":\"str\"}", "{\"t\":\"ping\",\"n\":{\"a\":1}}"
                 };
                 for (String j : junk) {
@@ -471,13 +634,142 @@ public final class TestMain {
         }
     }
 
+    /** The reliable stream must deliver everything, in order, over a link that drops packets. */
+    static void testStreamLoss() throws Exception {
+        Random rnd = new Random(42);
+        for (double lossRate : new double[] {0.0, 0.2, 0.5}) {
+            List<byte[]> toB = new ArrayList<>();
+            List<byte[]> toA = new ArrayList<>();
+            ReliableStream[] st = new ReliableStream[2];
+            st[0] = new ReliableStream(pt -> toB.add(pt));
+            st[1] = new ReliableStream(pt -> toA.add(pt));
+            byte[] data = new byte[40_000];
+            rnd.nextBytes(data);
+            byte[] got = new byte[0];
+            long now = 1000;
+            st[0].write(Arrays.copyOf(data, 25_000), now);
+            st[0].write(Arrays.copyOfRange(data, 25_000, 40_000), now);
+            boolean ok = false;
+            for (int step = 0; step < 2000 && !ok; step++) {
+                now += 50;
+                // deliver what is on the wire, shuffled, with losses
+                List<byte[]> a = new ArrayList<>(toB);
+                toB.clear();
+                java.util.Collections.shuffle(a, rnd);
+                for (byte[] pt : a) {
+                    if (rnd.nextDouble() < lossRate) {
+                        continue;
+                    }
+                    if (pt[0] == 3) {
+                        byte[] d = st[1].onSegment(ReliableStream.getLong(pt, 1), pt, 9, pt.length - 9);
+                        byte[] n = Arrays.copyOf(got, got.length + d.length);
+                        System.arraycopy(d, 0, n, got.length, d.length);
+                        got = n;
+                    }
+                }
+                List<byte[]> b = new ArrayList<>(toA);
+                toA.clear();
+                for (byte[] pt : b) {
+                    if (rnd.nextDouble() < lossRate) {
+                        continue;
+                    }
+                    if (pt[0] == 4) {
+                        st[0].onAck(ReliableStream.getLong(pt, 1), now);
+                    }
+                }
+                st[0].tick(now);
+                st[1].tick(now);
+                ok = got.length == data.length && st[0].unacked() == 0;
+            }
+            check(ok, "stream delivers 40 KB at " + (int) (lossRate * 100) + "% loss");
+            check(Arrays.equals(got, data), "stream bytes arrive in order and unchanged at " + (int) (lossRate * 100) + "% loss");
+        }
+        // a peer that never answers is declared dead
+        ReliableStream lonely = new ReliableStream(pt -> { });
+        lonely.write(new byte[10], 0);
+        boolean alive = true;
+        for (long t = 0; t < 20_000; t += 100) {
+            alive = lonely.tick(t);
+        }
+        check(!alive, "a silent peer is given up on");
+    }
+
+    /** Run several phones from one thread until the condition holds (they only retransmit while read). */
+    static void pump(java.util.function.BooleanSupplier done, Client... cs) throws IOException {
+        long end = System.currentTimeMillis() + 15_000;
+        while (!done.getAsBoolean() && System.currentTimeMillis() < end) {
+            for (Client c : cs) {
+                c.read(10);
+            }
+        }
+        if (!done.getAsBoolean()) {
+            throw new IllegalStateException("condition not reached under packet loss");
+        }
+    }
+
+    /** The whole server flow keeps working when a third of the control datagrams are lost. */
+    static void testLossyLogin() throws Exception {
+        VoiceServer s = server();
+        try (Client a = Client.login(s, "Alice", "p"); Client b = Client.login(s, "Bob", "p")) {
+            a.loss = 0.3;
+            b.loss = 0.3;
+            a.send("{\"t\":\"friend_add\",\"name\":\"Bob\"}");
+            pump(() -> b.saw("friend_state", m -> list(m, "incoming").contains("Alice")), a, b);
+            b.send("{\"t\":\"friend_accept\",\"name\":\"Alice\"}");
+            pump(() -> a.saw("friend_state", m -> hasFriend(m, "Bob")) && b.saw("friend_state", m -> hasFriend(m, "Alice")), a, b);
+            a.send("{\"t\":\"call_start\",\"name\":\"Bob\"}");
+            pump(() -> b.saw("call_incoming", m -> true), a, b);
+            b.send("{\"t\":\"call_accept\",\"name\":\"Alice\"}");
+            pump(() -> a.saw("call_state", m -> "active".equals(m.get("state")))
+                    && b.saw("call_state", m -> "active".equals(m.get("state"))), a, b);
+            check(true, "friend and call flow survive 30% control loss");
+        } finally {
+            s.stop();
+        }
+    }
+
+    /** A hello that is repeated (the welcome got lost) gets the same welcome, not a second session. */
+    static void testHelloRepeat() throws Exception {
+        VoiceServer s = server();
+        try (Client c = new Client(s.udpPort())) {
+            c.hello("Alice", "phone");
+            Map<String, Object> w1 = c.helloReply(2000);
+            c.hello("Alice", "phone");
+            Map<String, Object> w2 = c.helloReply(2000);
+            check(w1 != null && w2 != null && w1.get("key").equals(w2.get("key")) && w1.get("session").equals(w2.get("session")),
+                    "the same hello gets the same welcome again");
+            check(s.onlineCount() == 1, "still one session");
+            check(c.nonce.equals(w1.get("nonce")), "welcome echoes the nonce");
+        } finally {
+            s.stop();
+        }
+    }
+
+    /** Flooding hello datagrams from one address is cut off. */
+    static void testHelloFlood() throws Exception {
+        VoiceServer s = server();
+        try (Client c = new Client(s.udpPort())) {
+            int answered = 0;
+            for (int i = 0; i < 100; i++) {
+                c.rawHello("{\"t\":\"hello\",\"name\":\"Mallory\",\"proto\":2}");
+            }
+            while (c.helloReply(300) != null) {
+                answered++;
+            }
+            check(answered <= VoiceServer.MAX_HELLOS_PER_WINDOW + 1 && answered > 0, "hello flood answered only up to the limit: " + answered);
+        } finally {
+            s.stop();
+        }
+    }
+
     static void testHello() throws Exception {
         VoiceServer s = server();
         try {
-            try (Client c = new Client(s.tcpPort())) {
-                c.send("{\"t\":\"hello\",\"name\":\"Mallory\",\"proto\":1,\"device\":\"x\"}");
-                check("not_whitelisted".equals(c.expect("error").get("code")), "unknown name gets not_whitelisted");
-                check(c.closedWithin(2000), "not_whitelisted closes");
+            try (Client c = new Client(s.udpPort())) {
+                c.hello("Mallory", "x");
+                Map<String, Object> r = c.helloReply(1000);
+                check(r != null && "not_whitelisted".equals(r.get("code")), "unknown name gets not_whitelisted");
+                check(s.onlineCount() == 0, "no session for an unknown name");
             }
             try (Client c = Client.login(s, "aLiCe", "phone")) {
                 check(c.key.length == 32, "key is 32 bytes");
@@ -486,9 +778,10 @@ public final class TestMain {
                 c.expect("friend_state");
                 c.send("{\"t\":\"ping\",\"n\":3}");
                 check(Long.valueOf(3).equals(c.expect("pong").get("n")), "ping/pong");
+                c.logout();
+                Thread.sleep(300);
+                check(s.onlineCount() == 0, "session removed after logout");
             }
-            Thread.sleep(200);
-            check(s.onlineCount() == 0, "session removed after disconnect");
         } finally {
             s.stop();
         }
@@ -498,9 +791,10 @@ public final class TestMain {
         VoiceServer s = server();
         try {
             Client a1 = Client.login(s, "Alice", "phone-1");
-            try (Client other = new Client(s.tcpPort())) {
-                other.send("{\"t\":\"hello\",\"name\":\"Alice\",\"proto\":1,\"device\":\"phone-2\"}");
-                check("name_in_use".equals(other.expect("error").get("code")), "second device gets name_in_use");
+            try (Client other = new Client(s.udpPort())) {
+                other.hello("Alice", "phone-2");
+                Map<String, Object> r = other.helloReply(1000);
+                check(r != null && "name_in_use".equals(r.get("code")), "second device gets name_in_use");
             }
             a1.send("{\"t\":\"ping\",\"n\":1}");
             a1.expect("pong"); // first session untouched
@@ -514,7 +808,7 @@ public final class TestMain {
         } finally {
             s.stop();
         }
-        VoiceServer s2 = server(VoiceConfig.of("T", 0, 0).withAllowSecondDevice(true));
+        VoiceServer s2 = server(VoiceConfig.of("T", 0).withAllowSecondDevice(true));
         try {
             Client a1 = Client.login(s2, "Alice", "phone-1");
             Client a2 = Client.login(s2, "Alice", "phone-2");
@@ -597,14 +891,14 @@ public final class TestMain {
     static void testPersistence() throws Exception {
         Path f = Files.createTempFile("hv-friends", ".tsv");
         Files.deleteIfExists(f);
-        VoiceServer s = server(VoiceConfig.of("T", 0, 0).withFriendsFile(f));
+        VoiceServer s = server(VoiceConfig.of("T", 0).withFriendsFile(f));
         try (Client a = Client.login(s, "Alice", "p"); Client b = Client.login(s, "Bob", "p")) {
             makeFriends(a, "Alice", b, "Bob");
         } finally {
             s.stop();
         }
         check(Files.exists(f), "friends file written");
-        VoiceServer s2 = server(VoiceConfig.of("T", 0, 0).withFriendsFile(f));
+        VoiceServer s2 = server(VoiceConfig.of("T", 0).withFriendsFile(f));
         try (Client a = Client.login(s2, "Alice", "p")) {
             Map<String, Object> st = a.expect("friend_state");
             check(hasFriend(st, "Bob"), "friendship survives a restart");
@@ -695,7 +989,7 @@ public final class TestMain {
 
     static void testGroups() throws Exception {
         Path dir = Files.createTempDirectory("hvgroups");
-        VoiceConfig cfg = VoiceConfig.of("T", 0, 0).withFriendsFile(dir.resolve("friends.txt"));
+        VoiceConfig cfg = VoiceConfig.of("T", 0).withFriendsFile(dir.resolve("friends.txt"));
         VoiceServer s = server(cfg);
         String id;
         try (Client a = Client.login(s, "Alice", "p"); Client b = Client.login(s, "Bob", "p")) {
@@ -767,7 +1061,7 @@ public final class TestMain {
 
     static void testGroupPasswords() throws Exception {
         Path dir = Files.createTempDirectory("hvpass");
-        VoiceConfig cfg = VoiceConfig.of("T", 0, 0).withFriendsFile(dir.resolve("friends.txt"));
+        VoiceConfig cfg = VoiceConfig.of("T", 0).withFriendsFile(dir.resolve("friends.txt"));
         VoiceServer s = server(cfg);
         String lockedId;
         String openId;
@@ -927,7 +1221,7 @@ public final class TestMain {
     }
 
     static void testRingTimeout() throws Exception {
-        VoiceServer s = server(VoiceConfig.of("T", 0, 0).withTimeouts(300, 60_000, 10_000));
+        VoiceServer s = server(VoiceConfig.of("T", 0).withTimeouts(300, 60_000, 10_000));
         try (Client a = Client.login(s, "Alice", "p"); Client b = Client.login(s, "Bob", "p")) {
             makeFriends(a, "Alice", b, "Bob");
             a.send("{\"t\":\"call_start\",\"name\":\"Bob\"}");
@@ -942,21 +1236,19 @@ public final class TestMain {
     }
 
     static void testTimeouts() throws Exception {
-        VoiceServer s = server(VoiceConfig.of("T", 0, 0).withTimeouts(30_000, 500, 400));
+        VoiceServer s = server(VoiceConfig.of("T", 0).withTimeouts(30_000, 700, 400));
         try {
-            try (Client c = new Client(s.tcpPort())) {
-                check(c.closedWithin(2500), "connection that never says hello is closed");
-            }
             try (Client c = Client.login(s, "Alice", "p")) {
-                check(c.closedWithin(3000), "silent logged-in connection is closed after the idle timeout");
+                check(c.closedWithin(3000), "silent logged-in phone is closed after the idle timeout");
+                check(s.onlineCount() == 0, "idle session removed");
             }
             try (Client c = Client.login(s, "Bob", "p")) {
-                for (int i = 0; i < 6; i++) {
+                for (int i = 0; i < 8; i++) {
                     c.send("{\"t\":\"ping\",\"n\":" + i + "}");
-                    Thread.sleep(250);
+                    c.read(250);
                 }
                 c.send("{\"t\":\"ping\",\"n\":100}");
-                check(c.expectWhere("pong", m -> Long.valueOf(100).equals(m.get("n"))) != null, "pings keep the connection alive");
+                check(c.expectWhere("pong", m -> Long.valueOf(100).equals(m.get("n"))) != null, "pings keep the session alive");
             }
         } finally {
             s.stop();
@@ -1022,7 +1314,7 @@ public final class TestMain {
             a.udpRaw(new byte[] {1, 2, 3, 4, 5});
             a.udpRaw(new byte[0]);
             byte[] wrongVersion = a.packet(a.nextCounter(), 0, payload);
-            wrongVersion[0] = 2;
+            wrongVersion[0] = 9;
             a.udpRaw(wrongVersion);
             byte[] tampered = a.packet(a.nextCounter(), 0, payload);
             tampered[tampered.length - 3] ^= 0x55;
@@ -1035,8 +1327,6 @@ public final class TestMain {
             byte[] tooBig = a.packet(a.nextCounter(), 0, new byte[1190]); // 13 + 1 + 1190 + 16 = 1220 > 1200
             a.udpRaw(tooBig);
             // a packet from the wrong key
-            Client fake = new Client(s.tcpPort());
-            fake.close();
             byte[] wrongKey = Client.aead(Cipher.ENCRYPT_MODE, new byte[32], 0, a.counter + 1,
                     ByteBuffer.allocate(13).put((byte) 1).putInt(a.sid).putLong(a.counter + 1).array(), new byte[10], 0, 10);
             byte[] wk = ByteBuffer.allocate(13 + wrongKey.length).put((byte) 1).putInt(a.sid).putLong(a.counter + 1).put(wrongKey).array();

@@ -15,6 +15,13 @@ final class Session {
     final Conn conn;
 
     volatile InetSocketAddress udpAddr;
+    /** The hello nonce this session was created from: a repeated hello gets the same welcome again. */
+    String helloNonce = "";
+    /** Cached welcome frame (plaintext hello reply) for repeated hellos. */
+    volatile byte[] welcomeDatagram;
+    /** Separate token bucket for control packets (segments, acks): 60 per second, burst 120. */
+    private double ctrlTokens = 120;
+    private long ctrlLastNs = System.nanoTime();
     final AtomicLong sendCounter = new AtomicLong(0);
     volatile Call call;
     /** The live group voice room this phone is in, or null. Changed only under the server lock. */
@@ -25,9 +32,11 @@ final class Session {
     int passFails;
     long passFailSince;
 
-    // replay window (64 packets)
-    private long highest = -1;
-    private long bitmap;
+    // replay windows (64 packets): [0] voice counters, [1] control counters (bit 63 set)
+    private final long[] highest = {-1, -1};
+    private final long[] bitmap = new long[2];
+    /** Counter for the packets the server sends on the control channel (bit 63 is added on the wire). */
+    final AtomicLong ctrlCounter = new AtomicLong(0);
 
     // token bucket
     private double tokens = RATE_PER_SECOND;
@@ -43,34 +52,35 @@ final class Session {
     }
 
     /** True when the counter has not been seen and is not older than the window. */
-    synchronized boolean replayCheck(long counter) {
-        if (counter < 0) {
-            return false;
-        }
-        if (highest < 0 || counter > highest) {
+    synchronized boolean replayCheck(long raw) {
+        int w = raw < 0 ? 1 : 0;
+        long counter = raw & Long.MAX_VALUE;
+        if (highest[w] < 0 || counter > highest[w]) {
             return true;
         }
-        long diff = highest - counter;
+        long diff = highest[w] - counter;
         if (diff >= 64) {
             return false;
         }
-        return ((bitmap >>> diff) & 1L) == 0;
+        return ((bitmap[w] >>> diff) & 1L) == 0;
     }
 
     /** Record an authenticated counter. Returns false if it turned out to be a replay. */
-    synchronized boolean replayCommit(long counter) {
-        if (!replayCheck(counter)) {
+    synchronized boolean replayCommit(long raw) {
+        if (!replayCheck(raw)) {
             return false;
         }
-        if (highest < 0) {
-            highest = counter;
-            bitmap = 1L;
-        } else if (counter > highest) {
-            long shift = counter - highest;
-            bitmap = shift >= 64 ? 1L : ((bitmap << shift) | 1L);
-            highest = counter;
+        int w = raw < 0 ? 1 : 0;
+        long counter = raw & Long.MAX_VALUE;
+        if (highest[w] < 0) {
+            highest[w] = counter;
+            bitmap[w] = 1L;
+        } else if (counter > highest[w]) {
+            long shift = counter - highest[w];
+            bitmap[w] = shift >= 64 ? 1L : ((bitmap[w] << shift) | 1L);
+            highest[w] = counter;
         } else {
-            bitmap |= 1L << (highest - counter);
+            bitmap[w] |= 1L << (highest[w] - counter);
         }
         return true;
     }
@@ -82,6 +92,17 @@ final class Session {
         lastNs = now;
         if (tokens >= 1.0) {
             tokens -= 1.0;
+            return true;
+        }
+        return false;
+    }
+
+    synchronized boolean allowControl() {
+        long now = System.nanoTime();
+        ctrlTokens = Math.min(120, ctrlTokens + (now - ctrlLastNs) / 1e9 * 60);
+        ctrlLastNs = now;
+        if (ctrlTokens >= 1.0) {
+            ctrlTokens -= 1.0;
             return true;
         }
         return false;

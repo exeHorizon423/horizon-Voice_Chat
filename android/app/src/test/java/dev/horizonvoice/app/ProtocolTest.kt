@@ -10,13 +10,14 @@ import java.nio.ByteBuffer
 class ProtocolTest {
     @Test
     fun encodeThenDecodeRoundTrips() {
-        val frame = Protocol.encode(Protocol.hello("Alice", "pixel"))
+        val frame = Protocol.encode(Protocol.hello("Alice", "pixel", "abc123"))
         assertEquals(frame.size - 4, ByteBuffer.wrap(frame).int)
         val out = Protocol.FrameReader().feed(frame)
         assertEquals(1, out.size)
         assertEquals("hello", out[0].getString("t"))
         assertEquals("Alice", out[0].getString("name"))
-        assertEquals(1, out[0].getInt("proto"))
+        assertEquals(2, out[0].getInt("proto"))
+        assertEquals("abc123", out[0].getString("nonce"))
     }
 
     @Test

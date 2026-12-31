@@ -21,8 +21,7 @@
     <string name="perm_autostart_body">Android itself has no Autostart setting. Only some phone makers add one (Xiaomi, Oppo, Realme, Vivo, Huawei). Open the page, switch Horizon Voice on, then turn the switch below. If your phone has no such page, just turn the switch.</string>
     <string name="server_title">Connect to your server</string>
     <string name="server_ip">Server IP</string>
-    <string name="server_tcp">Port (TCP)</string>
-    <string name="server_udp">Voice port (UDP)</string>
+    <string name="server_udp">Port (UDP)</string>
     <string name="server_user">Your Minecraft name</string>
     <string name="server_check">Check connection</string>
     <string name="server_checking">Checking...</string>
@@ -124,10 +123,10 @@
     <string name="overlay_alone">Nobody else is here yet</string>
     <string name="diag_udp">Voice link (UDP) reaches the server</string>
     <string name="diag_udp_hint">OFF means voice cannot travel yet: the host must forward the UDP port. The server answers a test packet every 5 seconds, so this turns ON a few seconds after connecting.</string>
-    <string name="err_refused">The address answered, but nothing is listening on that port. The server may be off, the plugin not loaded, or the TCP port is wrong.</string>
-    <string name="err_timeout">No answer at all (timed out). Check the IP number, and that the host has opened this port.</string>
+    <string name="err_refused">The address answered, but nothing is listening on that port. The server may be off, the plugin not loaded, or the UDP port is wrong.</string>
+    <string name="err_timeout">No answer. Check the IP number and the port, that the plugin is running, and that your host has opened this port as UDP (not only TCP).</string>
     <string name="err_bad_host">That server address does not look right. Use the IP number, for example 148.113.0.9.</string>
-    <string name="err_not_voice">Something answered, but it is not the Horizon Voice plugin. Use the voice TCP port from config.yml, not the Minecraft port.</string>
+    <string name="err_not_voice">Something answered, but it is not the Horizon Voice plugin. Use the udp-port from config.yml, not the Minecraft port.</string>
     <string name="person_muted">Muted by you</string>
     <string name="person_mute">Mute</string>
     <string name="person_unmute">Unmute</string>
@@ -161,7 +160,7 @@
     <string name="perm_all_button">Allow everything</string>
     <string name="perm_autostart_switch">I turned it on (or my phone has none)</string>
     <string name="perm_mic_needed">Allow the microphone first. Voice cannot work without it.</string>
-    <string name="server_example">Example: IP 203.0.113.25, port 24454, voice port 24455. Use the numeric IP and the two ports from your hosting panel\'s console. A name like play.example.com is not needed.</string>
+    <string name="server_example">Example: IP 203.0.113.25, port 24455. Use the numeric IP and the UDP port from your hosting panel\'s console, or copy both from the message the server shows you. A name like play.example.com is not needed.</string>
     <string name="overlay_back">Back</string>
     <string name="overlay_new_group">New group</string>
     <string name="overlay_pick">Tap the players to add</string>

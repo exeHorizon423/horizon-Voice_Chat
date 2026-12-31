@@ -1,12 +1,13 @@
-# Horizon Voice protocol v1
+# Horizon Voice protocol v2
 
 Target game version: Minecraft 26.3 (Paper). Three parts talk to each other:
 
 ```
-Phone app (Kotlin UI + Rust core)  <-- TCP control + UDP voice -->  Paper plugin (Java)
+Phone app (Kotlin UI + Rust core)  <-- one UDP port: control + voice -->  Paper plugin (Java)
 ```
 
-The server only relays. It never decodes audio.
+The server only relays. It never decodes audio. **There is no TCP.** Login, friends, calls and groups
+run over a small reliable stream on the same UDP port as the voice.
 
 ## Ports
 
@@ -14,14 +15,42 @@ The server only relays. It never decodes audio.
 
 ```yaml
 public-ip: "0.0.0.0"     # address players type into the app
-tcp-port: 24454          # control channel
-udp-port: 24455          # voice channel (must be open on the host)
+udp-port: 24455          # the one port (must be open as UDP on the host)
 server-name: "My Server"
 ```
 
-The app asks for `ip`, `tcp-port` and `udp-port` (UDP defaults to TCP + 1).
+The app asks for `ip` and the UDP `port`. An old `tcp-port` key in a config is ignored.
 
-## Control channel (TCP)
+## Login (plaintext datagram)
+
+Phone to server: byte `2` then a JSON object
+`{"t":"hello","name":..,"proto":2,"device":..,"nonce":..}` (nonce: up to 32 characters chosen by the phone).
+Server to phone, same format: `welcome` (`server`, `session` u32, `key` base64 32 bytes, `udp_port`, `nonce`) or
+`error` (`code`, `msg`, `nonce`; codes `not_whitelisted`, `name_in_use`, `bad_frame`, `bad_proto`, `busy`).
+The phone repeats the hello every second until it gets an answer with its nonce. A repeated hello with the same
+nonce gets the same welcome again (no second session). Anything that is not a valid hello gets no answer, and an
+address that sends more than 40 hellos in 10 s is ignored. The key travels unencrypted, as it did over TCP in
+protocol 1; encryption protects everything after login, not the login itself.
+
+## Control channel (reliable stream)
+
+After the welcome, every packet is a normal encrypted packet (see Voice channel) with **bit 63 of the counter set**
+(control counters and voice counters are separate numbering spaces, each with its own replay window). The
+plaintext kinds on this channel:
+
+| kind | plaintext | meaning |
+|---|---|---|
+| 3 | `u64 offset` + data (at most 1000 bytes) | stream segment |
+| 4 | `u64 next` | ack: the first byte the receiver still misses |
+| 5 | empty | the session is over (either direction); the server frees the name |
+
+Each direction is one byte stream. Sender: at most 32 segments (32000 bytes) in flight; when the oldest
+unacknowledged byte is 300 ms old, send everything from there again (go-back-N); give up after 15 s without
+progress. Receiver: keep out-of-order segments (up to 128), deliver in order, answer every segment with an ack.
+The control channel keeps its own source address: the app uses a separate socket for it, so the server remembers
+one address for control and one for voice per session.
+
+The bytes of the stream are frames: `u32 big-endian length` + UTF-8 JSON object, as in protocol 1.
 
 Frames: `u32 big-endian length` + UTF-8 JSON object. Max frame 16 KiB. Every object has `"t"` (type).
 
@@ -29,7 +58,7 @@ Client to server:
 
 | t | fields | meaning |
 |---|---|---|
-| `hello` | `name`, `proto`:1, `device` | log in as a player name |
+| `hello` | (see Login, not sent inside the stream) | log in as a player name |
 | `players` | | ask for the player list |
 | `friend_add` | `name` | ask `name` to become a friend |
 | `friend_accept` | `name` | accept a request |
@@ -56,7 +85,8 @@ Rules:
 - One live session per name. A second `hello` for the same name from another device replaces the first only when `device` differs and the owner enables `allow-second-device`; otherwise `name_in_use`.
 - Friends are mutual: both sides must `friend_add` each other (or one adds, the other accepts). `friend_add` checks in real time that the name is a whitelisted player.
 - A call is only possible between two friends. Calls are 1:1 in v1.
-- The server closes a connection that sends no frame for 60 s.
+- The server ends a session that sends no packet at all (control or voice) for 60 s. The app pings every 8 s.
+- Control packets are rate limited separately from voice (60 per second, burst 120).
 
 ## Voice channel (UDP)
 

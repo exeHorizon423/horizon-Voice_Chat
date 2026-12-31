@@ -2,19 +2,24 @@ package dev.horizonvoice.app
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
-import java.io.DataInputStream
 import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetSocketAddress
-import java.net.Socket
+import java.net.PortUnreachableException
 import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.concurrent.Executors
 
-class ServerConfig(val host: String, val tcpPort: Int, val udpPort: Int, val userName: String)
+class ServerConfig(val host: String, val udpPort: Int, val userName: String)
 
 /**
- * TCP control connection. Runs on its own threads, reconnects with back-off, and writes everything
- * it learns into [state]. It lives in the foreground service, so it keeps working while the UI is
- * closed.
+ * The control connection: login, friends, calls and groups. It runs on the same UDP port as the
+ * voice, on its own socket, over a small reliable stream ([ReliableStream]) with every packet
+ * encrypted like the voice. It reconnects with back-off and writes everything it learns into
+ * [state]. It lives in the foreground service, so it keeps working while the UI is closed.
  */
 class ControlClient(
     private val cfg: ServerConfig,
@@ -24,9 +29,20 @@ class ControlClient(
     private val onWelcome: (session: Int, keyB64: String, udpPort: Int) -> Unit,
 ) {
     @Volatile private var running = false
-    @Volatile private var socket: Socket? = null
+    @Volatile private var socket: DatagramSocket? = null
     private var thread: Thread? = null
     private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "hv-control-write") }
+    private val lock = Any()
+    private var link: Link0? = null
+
+    /** Everything that belongs to one logged-in connection. */
+    private class Link0(val sock: DatagramSocket, val sid: Int, val key: ByteArray) {
+        var counter = 0L
+        lateinit var stream: ReliableStream
+        val reader = Protocol.FrameReader()
+        @Volatile var closedByServer = false
+        @Volatile var lastRx = 0L
+    }
 
     fun start() {
         if (running) return
@@ -37,9 +53,19 @@ class ControlClient(
 
     fun stop() {
         running = false
-        try { socket?.close() } catch (_: IOException) {}
+        val l = synchronized(lock) { link }
+        val s = socket
+        try {
+            writer.execute {
+                // tell the server we are leaving, so our name is free at once
+                if (l != null) try { synchronized(lock) { sendPlain(l, byteArrayOf(ReliableStream.KIND_CLOSE.toByte())) } } catch (_: Exception) {}
+                try { s?.close() } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {
+            try { s?.close() } catch (_: Exception) {}
+        }
+        writer.shutdown()
         thread?.interrupt()
-        writer.shutdownNow()
         state.value = ClientState()
     }
 
@@ -67,19 +93,28 @@ class ControlClient(
     fun groupCallLeave() = send(Protocol.msg("group_call_leave"))
 
     private fun send(o: JSONObject) {
-        val s = socket ?: return
+        val frame = try { Protocol.encode(o) } catch (_: Exception) { return }
         try {
-            val bytes = Protocol.encode(o)
             writer.execute {
+                val l = synchronized(lock) { link } ?: return@execute
                 try {
-                    synchronized(s) { s.getOutputStream().write(bytes); s.getOutputStream().flush() }
-                } catch (_: IOException) {
-                    try { s.close() } catch (_: IOException) {}
+                    synchronized(lock) { l.stream.write(frame, now()) }
+                } catch (_: Exception) {
+                    try { l.sock.close() } catch (_: Exception) {}
                 }
             }
         } catch (_: Exception) {
-            // rejected execution after stop(), or an oversized frame: nothing useful to do
+            // rejected execution after stop(): nothing useful to do
         }
+    }
+
+    private fun now() = System.nanoTime() / 1_000_000L
+
+    /** Seal one control plaintext (segment, ack, close) and send it. Caller holds [lock]. */
+    private fun sendPlain(l: Link0, plaintext: ByteArray) {
+        l.counter++
+        val d = Wire.seal(l.key, l.sid, l.counter or Long.MIN_VALUE, Wire.DIR_CLIENT_TO_SERVER, plaintext)
+        try { l.sock.send(DatagramPacket(d, d.size)) } catch (_: IOException) { /* the loop notices the silence */ }
     }
 
     // ---- connection loop ----
@@ -96,6 +131,8 @@ class ControlClient(
             } catch (_: Exception) {
                 // IOException, ProtocolException, anything unexpected: fall through to retry
             }
+            synchronized(lock) { link = null }
+            try { socket?.close() } catch (_: Exception) {}
             socket = null
             if (!running) return
             if (fatal) { running = false; return }
@@ -108,35 +145,80 @@ class ControlClient(
 
     /** Returns true when the server refused us for good (wrong name): do not retry. */
     private fun connectOnce(): Boolean {
-        val s = Socket()
+        val s = DatagramSocket()
         socket = s
-        s.tcpNoDelay = true
-        s.connect(InetSocketAddress(cfg.host, cfg.tcpPort), 5000)
-        s.soTimeout = 20000
-        val input = DataInputStream(s.getInputStream())
-        send(Protocol.hello(cfg.userName, device))
-        var silent = 0
-        while (running) {
-            val msg = try {
-                readFrame(input)
-            } catch (_: SocketTimeoutException) {
-                silent++
-                if (silent >= 3) throw IOException("server silent")
-                send(Protocol.msg("ping", "n" to System.currentTimeMillis()))
-                continue
+        s.connect(InetSocketAddress(cfg.host, cfg.udpPort))
+        val nonce = Wire.nonce()
+        val reply = Wire.hello(s, Protocol.hello(cfg.userName, device, nonce), nonce, 6000) { running }
+            ?: throw IOException("no answer to hello")
+        if (reply.optString("t") == "error") {
+            val code = reply.optString("code")
+            val fatalCodes = setOf("not_whitelisted", "name_in_use", "bad_frame", "bad_proto", "busy")
+            if (code in fatalCodes) {
+                state.value = state.value.copy(link = Link.FAILED, error = code)
+                return true
             }
-            silent = 0
-            if (handle(msg)) return true
+            throw IOException("login refused: $code")
+        }
+        val session = reply.getLong("session").toInt()
+        val keyB64 = reply.getString("key")
+        val l = Link0(s, session, Base64.getDecoder().decode(keyB64))
+        l.lastRx = now()
+        l.stream = ReliableStream { pt -> sendPlain(l, pt) }
+        synchronized(lock) { link = l }
+        state.value = state.value.copy(
+            link = Link.CONNECTED, error = null, serverName = reply.optString("server"),
+        )
+        // The voice engine uses the port the player typed (it may differ from the port the server
+        // sees when the host maps ports).
+        onWelcome(session, keyB64, cfg.udpPort)
+        requestPlayers()
+
+        s.soTimeout = 50
+        val buf = ByteArray(2048)
+        val pkt = DatagramPacket(buf, buf.size)
+        var lastPing = now()
+        while (running) {
+            try {
+                pkt.length = buf.size
+                s.receive(pkt)
+                onDatagram(l, buf, pkt.length)
+            } catch (_: SocketTimeoutException) {
+                // fall through to the timers
+            } catch (_: PortUnreachableException) {
+                throw IOException("server port closed")
+            }
+            val t = now()
+            val alive = synchronized(lock) { l.stream.tick(t) }
+            if (!alive) throw IOException("server stopped answering")
+            if (l.closedByServer) throw IOException("session closed by the server")
+            if (t - l.lastRx > SILENCE_MS) throw IOException("server silent")
+            if (t - lastPing >= PING_MS) {
+                lastPing = t
+                send(Protocol.msg("ping", "n" to System.currentTimeMillis()))
+            }
         }
         return false
     }
 
-    private fun readFrame(input: DataInputStream): JSONObject {
-        val n = input.readInt()
-        if (n <= 0 || n > Protocol.MAX_FRAME) throw Protocol.ProtocolException("bad frame length")
-        val body = ByteArray(n)
-        input.readFully(body)
-        return JSONObject(String(body, Charsets.UTF_8))
+    private fun onDatagram(l: Link0, d: ByteArray, len: Int) {
+        val opened = Wire.open(l.key, l.sid, d, len, Wire.DIR_SERVER_TO_CLIENT) ?: return
+        val (counter, pt) = opened
+        if (counter >= 0 || pt.isEmpty()) return // control packets carry the channel bit
+        l.lastRx = now()
+        when (pt[0].toInt()) {
+            ReliableStream.KIND_SEGMENT -> {
+                if (pt.size <= 9) return
+                val bytes = synchronized(lock) { l.stream.onSegment(ByteBuffer.wrap(pt, 1, 8).long, pt, 9, pt.size - 9) }
+                if (bytes.isEmpty()) return
+                val frames = try { l.reader.feed(bytes) } catch (e: Protocol.ProtocolException) { throw IOException(e) }
+                for (m in frames) if (handle(m)) { running = false }
+            }
+            ReliableStream.KIND_ACK -> if (pt.size == 9) {
+                synchronized(lock) { l.stream.onAck(ByteBuffer.wrap(pt, 1, 8).long, now()) }
+            }
+            ReliableStream.KIND_CLOSE -> l.closedByServer = true
+        }
     }
 
     /** Returns true for a fatal login error. */
@@ -246,43 +328,120 @@ class ControlClient(
     }
 
     companion object {
+        const val PING_MS = 8000L
+        const val SILENCE_MS = 25000L
+
         /**
          * One-shot login test used by the server screen. Returns null on success, else an error code:
-         * "refused" (nothing listens on that port), "timeout" (no answer at all), "bad_host",
-         * "not_voice" (something answered but it is not the voice plugin) or the server's own code.
+         * "refused" (the host answered that nothing listens on that UDP port), "timeout" (no answer at
+         * all), "bad_host", "not_voice" (something answered but it is not the voice plugin) or the
+         * server's own code. A successful test logs out again so the name is free at once.
          */
         fun check(host: String, port: Int, name: String, timeoutMs: Int = 4000): String? {
             return try {
-                Socket().use { s ->
-                    s.connect(InetSocketAddress(host, port), timeoutMs)
-                    s.soTimeout = timeoutMs
-                    s.getOutputStream().write(Protocol.encode(Protocol.hello(name, "check")))
-                    s.getOutputStream().flush()
-                    val input = DataInputStream(s.getInputStream())
-                    val n = input.readInt()
-                    if (n <= 0 || n > Protocol.MAX_FRAME) return "not_voice"
-                    val body = ByteArray(n)
-                    input.readFully(body)
-                    val m = JSONObject(String(body, Charsets.UTF_8))
+                val addr = InetSocketAddress(host, port)
+                if (addr.isUnresolved) return "bad_host"
+                DatagramSocket().use { s ->
+                    s.connect(addr)
+                    val nonce = Wire.nonce()
+                    val m = try {
+                        Wire.hello(s, Protocol.hello(name, "check", nonce), nonce, timeoutMs.toLong()) { true }
+                    } catch (e: Wire.NotVoice) {
+                        return "not_voice"
+                    } ?: return "timeout"
                     when (m.optString("t")) {
-                        "welcome" -> null
+                        "welcome" -> {
+                            // leave again, otherwise the real login (another "device") gets name_in_use
+                            val key = Base64.getDecoder().decode(m.getString("key"))
+                            val d = Wire.seal(key, m.getLong("session").toInt(), 1L or Long.MIN_VALUE,
+                                Wire.DIR_CLIENT_TO_SERVER, byteArrayOf(ReliableStream.KIND_CLOSE.toByte()))
+                            try { s.send(DatagramPacket(d, d.size)) } catch (_: IOException) {}
+                            null
+                        }
                         "error" -> m.optString("code", "bad_frame")
                         else -> "not_voice"
                     }
                 }
-            } catch (e: java.net.ConnectException) {
+            } catch (e: PortUnreachableException) {
                 "refused"
-            } catch (e: java.net.SocketTimeoutException) {
-                // A timeout while connecting means the packets are dropped (wrong IP, closed port);
-                // a timeout after connecting means something accepted but never spoke our protocol.
-                if (e.message?.contains("connect", ignoreCase = true) == true) "timeout" else "not_voice"
             } catch (e: java.net.UnknownHostException) {
                 "bad_host"
-            } catch (e: java.io.IOException) {
-                if (e is java.net.NoRouteToHostException) "timeout" else "not_voice"
             } catch (e: Exception) {
-                "not_voice"
+                "timeout"
             }
         }
+    }
+}
+
+/** Packet format helpers shared by the control client and its tests. */
+object Wire {
+    const val DIR_CLIENT_TO_SERVER = 0
+    const val DIR_SERVER_TO_CLIENT = 1
+    const val HELLO = 2
+
+    class NotVoice : Exception()
+
+    fun nonce(): String {
+        val b = ByteArray(8)
+        SecureRandom().nextBytes(b)
+        return b.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun nonceBytes(dir: Int, counter: Long): ByteArray =
+        ByteBuffer.allocate(12).putInt(dir).putLong(counter).array()
+
+    /** header(13) + ChaCha20-Poly1305 ciphertext, exactly as the server and the Rust engine build it. */
+    fun seal(key: ByteArray, session: Int, counter: Long, dir: Int, plaintext: ByteArray): ByteArray {
+        val header = ByteBuffer.allocate(13).put(1).putInt(session).putLong(counter).array()
+        val ct = ChaChaPoly.seal(key, nonceBytes(dir, counter), header, plaintext)
+        return header + ct
+    }
+
+    /** Returns (counter, plaintext), or null when this is not a valid packet for the session. */
+    fun open(key: ByteArray, session: Int, d: ByteArray, len: Int, dir: Int): Pair<Long, ByteArray>? {
+        if (len < 13 + ChaChaPoly.TAG_LEN || d[0].toInt() != 1) return null
+        val bb = ByteBuffer.wrap(d, 1, 12)
+        if (bb.int != session) return null
+        val counter = bb.long
+        val pt = ChaChaPoly.open(key, nonceBytes(dir, counter), d, 0, 13, d, 13, len - 13) ?: return null
+        return counter to pt
+    }
+
+    /**
+     * Send the plaintext hello (2 + JSON) on a connected socket, repeat it every second, and return
+     * the server's answer with the same nonce. Null when nothing answered within [totalMs] or
+     * [alive] turned false. Throws [NotVoice] when something answers in our format but not with JSON.
+     */
+    fun hello(s: DatagramSocket, hello: JSONObject, nonce: String, totalMs: Long, alive: () -> Boolean): JSONObject? {
+        val json = hello.toString().toByteArray(Charsets.UTF_8)
+        val out = ByteArray(1 + json.size)
+        out[0] = HELLO.toByte()
+        System.arraycopy(json, 0, out, 1, json.size)
+        val end = System.currentTimeMillis() + totalMs
+        val buf = ByteArray(2048)
+        val pkt = DatagramPacket(buf, buf.size)
+        var nextSend = 0L
+        while (alive() && System.currentTimeMillis() < end) {
+            val t = System.currentTimeMillis()
+            if (t >= nextSend) {
+                s.send(DatagramPacket(out, out.size))
+                nextSend = t + 1000
+            }
+            s.soTimeout = 100
+            try {
+                pkt.length = buf.size
+                s.receive(pkt)
+            } catch (_: SocketTimeoutException) {
+                continue
+            }
+            if (pkt.length < 2 || buf[0].toInt() != HELLO) continue
+            val m = try {
+                JSONObject(String(buf, 1, pkt.length - 1, Charsets.UTF_8))
+            } catch (_: Exception) {
+                throw NotVoice()
+            }
+            if (m.optString("nonce") == nonce) return m
+        }
+        return null
     }
 }

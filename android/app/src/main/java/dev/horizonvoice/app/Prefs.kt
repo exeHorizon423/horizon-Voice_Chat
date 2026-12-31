@@ -21,10 +21,6 @@ class Prefs(context: Context) {
         get() = p.getString("host", "") ?: ""
         set(v) = p.edit().putString("host", v).apply()
 
-    var tcpPort: Int
-        get() = p.getInt("tcp", 24454)
-        set(v) = p.edit().putInt("tcp", v).apply()
-
     var udpPort: Int
         get() = p.getInt("udp", 24455)
         set(v) = p.edit().putInt("udp", v).apply()
@@ -64,5 +60,5 @@ class Prefs(context: Context) {
 
     val hasServer: Boolean get() = host.isNotBlank() && userName.isNotBlank()
 
-    fun config() = ServerConfig(host.trim(), tcpPort, udpPort, userName.trim())
+    fun config() = ServerConfig(host.trim(), udpPort, userName.trim())
 }

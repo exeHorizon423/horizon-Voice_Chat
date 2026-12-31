@@ -81,7 +81,6 @@ class VoiceService : Service() {
             ACTION_START -> startVoice(
                 ServerConfig(
                     host = intent.getStringExtra(EXTRA_HOST).orEmpty(),
-                    tcpPort = intent.getIntExtra(EXTRA_TCP, 24454),
                     udpPort = intent.getIntExtra(EXTRA_UDP, 24455),
                     userName = intent.getStringExtra(EXTRA_NAME).orEmpty(),
                 ),
@@ -380,7 +379,6 @@ class VoiceService : Service() {
         const val ACTION_MUTE = "dev.horizonvoice.app.MUTE"
         const val ACTION_HANGUP = "dev.horizonvoice.app.HANGUP"
         const val EXTRA_HOST = "host"
-        const val EXTRA_TCP = "tcp"
         const val EXTRA_UDP = "udp"
         const val EXTRA_NAME = "name"
         private const val CHANNEL = "voice_status"
@@ -391,7 +389,6 @@ class VoiceService : Service() {
             val i = Intent(context, VoiceService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_HOST, cfg.host)
-                .putExtra(EXTRA_TCP, cfg.tcpPort)
                 .putExtra(EXTRA_UDP, cfg.udpPort)
                 .putExtra(EXTRA_NAME, cfg.userName)
             ContextCompat.startForegroundService(context, i)

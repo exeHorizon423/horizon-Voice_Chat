@@ -21,8 +21,7 @@
     <string name="perm_autostart_body">Android-এ নিজে থেকে Autostart সেটিং নেই। শুধু কিছু কোম্পানি যোগ করে (Xiaomi, Oppo, Realme, Vivo, Huawei)। পেজটা খুলে Horizon Voice চালু করুন, তারপর নিচের সুইচ অন করুন। ফোনে এমন পেজ না থাকলে শুধু সুইচটা অন করুন।</string>
     <string name="server_title">আপনার সার্ভারে যুক্ত হন</string>
     <string name="server_ip">সার্ভার IP</string>
-    <string name="server_tcp">পোর্ট (TCP)</string>
-    <string name="server_udp">ভয়েস পোর্ট (UDP)</string>
+    <string name="server_udp">পোর্ট (UDP)</string>
     <string name="server_user">আপনার Minecraft নাম</string>
     <string name="server_check">কানেকশন চেক করুন</string>
     <string name="server_checking">চেক করা হচ্ছে...</string>
@@ -124,10 +123,10 @@
     <string name="overlay_alone">এখনো আর কেউ নেই</string>
     <string name="diag_udp">ভয়েস লিংক (UDP) সার্ভারে পৌঁছাচ্ছে</string>
     <string name="diag_udp_hint">OFF মানে ভয়েস এখনো যেতে পারছে না: হোস্টকে UDP পোর্ট খুলতে হবে। সার্ভার প্রতি ৫ সেকেন্ডে টেস্ট প্যাকেটের উত্তর দেয়, তাই কানেক্ট হওয়ার কয়েক সেকেন্ড পরে এটা ON হওয়ার কথা।</string>
-    <string name="err_refused">ঠিকানা সাড়া দিয়েছে, কিন্তু ওই পোর্টে কেউ শুনছে না। সার্ভার বন্ধ থাকতে পারে, প্লাগইন লোড না-ও হতে পারে, বা TCP পোর্ট ভুল।</string>
-    <string name="err_timeout">কোনো সাড়া নেই (টাইমআউট)। আইপির সংখ্যা ঠিক আছে কি না দেখুন, আর হোস্ট এই পোর্টটা খুলেছে কি না দেখুন।</string>
+    <string name="err_refused">ঠিকানা সাড়া দিয়েছে, কিন্তু ওই পোর্টে কেউ শুনছে না। সার্ভার বন্ধ থাকতে পারে, প্লাগইন লোড না-ও হতে পারে, বা UDP পোর্ট ভুল।</string>
+    <string name="err_timeout">কোনো সাড়া নেই। আইপি আর পোর্ট ঠিক আছে কি না, প্লাগইন চলছে কি না, আর হোস্ট এই পোর্টটা UDP হিসেবে খুলেছে কি না (শুধু TCP নয়) দেখুন।</string>
     <string name="err_bad_host">সার্ভারের ঠিকানাটা ঠিক মনে হচ্ছে না। আইপির সংখ্যা দিন, যেমন 148.113.0.9।</string>
-    <string name="err_not_voice">কেউ উত্তর দিয়েছে, কিন্তু ওটা Horizon Voice প্লাগইন নয়। config.yml-এর ভয়েস TCP পোর্ট দিন, Minecraft-এর পোর্ট নয়।</string>
+    <string name="err_not_voice">কেউ উত্তর দিয়েছে, কিন্তু ওটা Horizon Voice প্লাগইন নয়। config.yml-এর udp-port দিন, Minecraft-এর পোর্ট নয়।</string>
     <string name="person_muted">আপনি মিউট করেছেন</string>
     <string name="person_mute">মিউট</string>
     <string name="person_unmute">আনমিউট</string>
@@ -161,7 +160,7 @@
     <string name="perm_all_button">সবকিছুর অনুমতি দিন</string>
     <string name="perm_autostart_switch">আমি চালু করেছি (বা আমার ফোনে নেই)</string>
     <string name="perm_mic_needed">আগে মাইক্রোফোনের অনুমতি দিন। এটা ছাড়া ভয়েস চলবে না।</string>
-    <string name="server_example">উদাহরণ: IP 203.0.113.25, পোর্ট 24454, ভয়েস পোর্ট 24455। হোস্টিং প্যানেলের কনসোল থেকে পাওয়া সংখ্যার IP আর দুটো পোর্ট দিন। play.example.com-এর মতো নাম লাগবে না।</string>
+    <string name="server_example">উদাহরণ: IP 203.0.113.25, পোর্ট 24455। হোস্টিং প্যানেল থেকে পাওয়া সংখ্যার IP আর UDP পোর্ট দিন, অথবা সার্ভার যে মেসেজ দেখায় সেখান থেকে কপি করুন। play.example.com-এর মতো নাম লাগবে না।</string>
     <string name="overlay_back">পিছনে</string>
     <string name="overlay_new_group">নতুন গ্রুপ</string>
     <string name="overlay_pick">যাদের যোগ করবেন তাদের ট্যাপ করুন</string>

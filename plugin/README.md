@@ -7,9 +7,9 @@ Relays voice between phones running the Horizon Voice app. It never decodes audi
 2. Put it in your server's `plugins/` folder and start the server once.
 3. Edit `plugins/HorizonVoice/config.yml`:
    - `public-ip`: your server's public IP (this is what players type into the app)
-   - `tcp-port` and `udp-port`: the two ports (default 24454 and 24455)
+   - `udp-port`: the one port (default 24455)
    - `server-name`: shown in the app
-4. In your hosting panel open BOTH ports: TCP `tcp-port` and UDP `udp-port`.
+4. In your hosting panel open the port as UDP (`udp-port`).
 5. Turn the server whitelist on (`/whitelist on`). Only whitelisted names can log in to the app.
 6. `/horizonvoice status` shows the ports and connected phones. `/horizonvoice reload` restarts it.
 

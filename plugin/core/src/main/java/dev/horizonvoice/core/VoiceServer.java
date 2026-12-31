@@ -5,8 +5,6 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -29,12 +27,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * The whole server side of docs/PROTOCOL.md: a TCP control server and a UDP voice relay.
+ * The whole server side of docs/PROTOCOL.md: control and voice on one UDP port.
  *
  * <p>Never touches the Minecraft main thread. All social and call state changes happen under one
  * lock (each change is tiny); network writes only enqueue, so the lock is never held while waiting
@@ -44,6 +41,8 @@ public final class VoiceServer {
     static final int MAX_CONNECTIONS = 1024;
     static final int MAX_UDP_PACKET = 1200;
     static final int MAX_NAME = 32;
+    static final long HELLO_WINDOW_MS = 10_000;
+    static final int MAX_HELLOS_PER_WINDOW = 40;
     static final int MAX_PLAYERS_LIST = 200;
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -59,10 +58,10 @@ public final class VoiceServer {
     private final Map<String, Set<String>> outgoing = new HashMap<>();
     private final Map<String, String> display = new HashMap<>();
     private final Map<String, Group> groups = new LinkedHashMap<>(); // id -> group, under lock
-    private final AtomicInteger connCount = new AtomicInteger();
+    /** Recent hello counts per source address: {count, window start ms}. */
+    private final Map<InetAddress, long[]> helloRate = new ConcurrentHashMap<>();
     private final Conn.Listener handler = new Handler();
 
-    private ServerSocket tcp;
     private DatagramSocket udp;
     private ExecutorService exec;
     private ScheduledThreadPoolExecutor scheduler;
@@ -85,27 +84,15 @@ public final class VoiceServer {
         loadGroups();
         InetAddress bind = cfg.bindAddress() == null || cfg.bindAddress().isBlank()
                 ? null : InetAddress.getByName(cfg.bindAddress());
-        ServerSocket t = new ServerSocket();
-        DatagramSocket u = null;
+        DatagramSocket u = new DatagramSocket(null);
         try {
-            t.setReuseAddress(true);
-            t.bind(new InetSocketAddress(bind, cfg.tcpPort()));
-            u = new DatagramSocket(null);
             u.setReuseAddress(true);
             u.setReceiveBufferSize(1 << 20);
             u.bind(new InetSocketAddress(bind, cfg.udpPort()));
         } catch (IOException | RuntimeException e) {
-            try {
-                t.close();
-            } catch (IOException ignored) {
-                // nothing to do
-            }
-            if (u != null) {
-                u.close();
-            }
+            u.close();
             throw e;
         }
-        tcp = t;
         udp = u;
         stopping = false;
         exec = Executors.newVirtualThreadPerTaskExecutor();
@@ -115,10 +102,10 @@ public final class VoiceServer {
             return th;
         });
         scheduler.setRemoveOnCancelPolicy(true);
-        Thread.ofPlatform().daemon().name("hv-accept").start(this::acceptLoop);
+        scheduler.scheduleWithFixedDelay(this::tick, 100, 100, TimeUnit.MILLISECONDS);
         Thread.ofPlatform().daemon().name("hv-udp").start(this::udpLoop);
         started = true;
-        log.info("Voice server listening: tcp " + tcpPort() + ", udp " + udpPort());
+        log.info("Voice server listening on udp " + udpPort());
     }
 
     public synchronized void stop() {
@@ -127,10 +114,8 @@ public final class VoiceServer {
         }
         started = false;
         stopping = true;
-        try {
-            tcp.close();
-        } catch (IOException ignored) {
-            // nothing to do
+        for (Session s : byId.values()) {
+            sendCloseDatagrams(s);
         }
         udp.close();
         for (Session s : byId.values()) {
@@ -146,10 +131,6 @@ public final class VoiceServer {
         byId.clear();
         byName.clear();
         log.info("Voice server stopped");
-    }
-
-    public int tcpPort() {
-        return tcp == null ? -1 : tcp.getLocalPort();
     }
 
     public int udpPort() {
@@ -169,47 +150,7 @@ public final class VoiceServer {
         return l;
     }
 
-    // ------------------------------------------------------------ TCP
-
-    private void acceptLoop() {
-        while (!stopping) {
-            try {
-                Socket sock = tcp.accept();
-                if (connCount.incrementAndGet() > MAX_CONNECTIONS) {
-                    connCount.decrementAndGet();
-                    sock.close();
-                    continue;
-                }
-                Conn c = new Conn(sock, handler, cfg.helloTimeoutMs(), cfg.idleTimeoutMs());
-                try {
-                    exec.execute(c::readLoop);
-                    exec.execute(c::writeLoop);
-                } catch (RuntimeException e) {
-                    connCount.decrementAndGet();
-                    c.close();
-                }
-            } catch (IOException e) {
-                if (stopping) {
-                    return;
-                }
-                pause();
-            } catch (Throwable t) {
-                if (stopping) {
-                    return;
-                }
-                log.log(Level.WARNING, "accept failed", t);
-                pause();
-            }
-        }
-    }
-
-    private static void pause() {
-        try {
-            Thread.sleep(50);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
+    // ------------------------------------------------------------ control connections
 
     private final class Handler implements Conn.Listener {
         @Override
@@ -224,13 +165,36 @@ public final class VoiceServer {
 
         @Override
         public void onClosed(Conn c) {
-            connCount.decrementAndGet();
             Session s = c.session;
             if (s != null) {
                 synchronized (lock) {
                     removeSession(s);
                 }
+                sendCloseDatagrams(s);
             }
+        }
+    }
+
+    /** Every 100 ms: retransmissions, idle phones, connections that were told to close. */
+    private void tick() {
+        try {
+            long now = Conn.now();
+            for (Session s : byId.values()) {
+                Conn c = s.conn;
+                if (c.closed) {
+                    continue;
+                }
+                if (!c.stream.tick(now)
+                        || now - c.lastSeenMs > cfg.idleTimeoutMs()
+                        || (c.closeAtMs != 0 && now >= c.closeAtMs)) {
+                    c.close();
+                }
+            }
+            if (!helloRate.isEmpty()) {
+                helloRate.values().removeIf(r -> now - r[1] > HELLO_WINDOW_MS);
+            }
+        } catch (Throwable t) {
+            log.log(Level.WARNING, "tick failed", t);
         }
     }
 
@@ -242,11 +206,7 @@ public final class VoiceServer {
         }
         Session s = c.session;
         if (s == null) {
-            if (!t.equals("hello")) {
-                c.sendAndClose(Conn.error("bad_frame", "send hello first"));
-                return;
-            }
-            hello(c, msg);
+            c.close();
             return;
         }
         switch (t) {
@@ -372,42 +332,95 @@ public final class VoiceServer {
 
     // ------------------------------------------------------------ hello
 
-    private void hello(Conn c, Map<String, Object> msg) {
+    /** Plaintext reply to a hello: 2 followed by JSON. */
+    private void replyHello(InetSocketAddress to, Map<String, Object> msg) {
+        byte[] json = Json.write(msg).getBytes(StandardCharsets.UTF_8);
+        byte[] out = new byte[1 + json.length];
+        out[0] = PacketCrypto.HELLO;
+        System.arraycopy(json, 0, out, 1, json.length);
+        sendRaw(out, to);
+    }
+
+    private void helloError(InetSocketAddress to, String nonce, String code, String msg) {
+        Map<String, Object> e = Conn.error(code, msg);
+        e.put("nonce", nonce);
+        replyHello(to, e);
+    }
+
+    /** A phone that is not logged in yet sends 2 + JSON. Answers with a welcome or an error. */
+    private void handleHello(DatagramPacket p) {
+        InetSocketAddress from = (InetSocketAddress) p.getSocketAddress();
+        long nowMs = Conn.now();
+        long[] r = helloRate.computeIfAbsent(from.getAddress(), k -> new long[] {0, nowMs});
+        synchronized (r) {
+            if (nowMs - r[1] > HELLO_WINDOW_MS) {
+                r[0] = 0;
+                r[1] = nowMs;
+            }
+            if (++r[0] > MAX_HELLOS_PER_WINDOW) {
+                return; // flood: say nothing at all
+            }
+        }
+        Map<String, Object> msg;
+        try {
+            msg = Json.parseObject(new String(p.getData(), p.getOffset() + 1, p.getLength() - 1, StandardCharsets.UTF_8));
+        } catch (Json.JsonException e) {
+            return; // not ours; stay silent so nobody can use us to bounce traffic around
+        }
+        String nonce = Json.str(msg, "nonce");
+        if (nonce == null || nonce.length() > 32 || hasControl(nonce)) {
+            nonce = "";
+        }
+        if (!"hello".equals(Json.str(msg, "t"))) {
+            return;
+        }
         String name = Json.str(msg, "name");
         String device = Json.str(msg, "device");
         Long proto = Json.num(msg, "proto");
         if (name == null || name.isEmpty() || name.length() > MAX_NAME || hasControl(name)) {
-            c.sendAndClose(Conn.error("bad_frame", "bad name"));
+            helloError(from, nonce, "bad_frame", "bad name");
             return;
         }
-        if (proto == null || proto != 1L) {
-            c.sendAndClose(Conn.error("bad_frame", "unsupported proto"));
+        if (proto == null || proto != 2L) {
+            helloError(from, nonce, "bad_proto", "unsupported protocol: update the app or the plugin");
             return;
         }
         if (device == null) {
             device = "";
         }
         if (device.length() > 64 || hasControl(device)) {
-            c.sendAndClose(Conn.error("bad_frame", "bad device"));
+            helloError(from, nonce, "bad_frame", "bad device");
             return;
         }
         String canonical = directory.canonicalName(name);
         if (canonical == null) {
-            c.sendAndClose(Conn.error("not_whitelisted", "this name is not on the server whitelist"));
+            helloError(from, nonce, "not_whitelisted", "this name is not on the server whitelist");
             return;
         }
         String k = key(canonical);
+        Session replaced = null;
         synchronized (lock) {
             Session existing = byName.get(k);
             if (existing != null) {
-                boolean same = existing.device.equals(device);
-                if (same || cfg.allowSecondDevice()) {
-                    removeSession(existing);
-                    existing.conn.close();
-                } else {
-                    c.sendAndClose(Conn.error("name_in_use", "this player is already connected from another device"));
+                if (!nonce.isEmpty() && nonce.equals(existing.helloNonce) && existing.welcomeDatagram != null) {
+                    // the same hello again (our welcome got lost): repeat the same answer
+                    sendRaw(existing.welcomeDatagram, from);
                     return;
                 }
+                boolean same = existing.device.equals(device);
+                if (same || cfg.allowSecondDevice()) {
+                    replaced = existing;
+                } else {
+                    helloError(from, nonce, "name_in_use", "this player is already connected from another device");
+                    return;
+                }
+            }
+            if (replaced == null && byId.size() >= MAX_CONNECTIONS) {
+                helloError(from, nonce, "busy", "the server is full");
+                return;
+            }
+            if (replaced != null) {
+                removeSession(replaced);
             }
             byte[] aead = new byte[32];
             RANDOM.nextBytes(aead);
@@ -415,21 +428,37 @@ public final class VoiceServer {
             do {
                 id = RANDOM.nextInt();
             } while (id == 0 || byId.containsKey(id));
+            final int sid = id;
+            final Session[] holder = new Session[1];
+            Conn c = new Conn(handler, exec, plain -> sendControl(holder[0], plain), from, nowMs);
             Session s = new Session(id, canonical, k, device, aead, c);
+            holder[0] = s;
+            s.helloNonce = nonce;
+            s.udpAddr = from;
             c.session = s;
             byId.put(id, s);
             byName.put(k, s);
             display.put(k, canonical);
-            c.loggedIn();
-            c.send(obj("t", "welcome",
+            Map<String, Object> w = obj("t", "welcome",
                     "server", cfg.serverName(),
-                    "session", id & 0xFFFFFFFFL,
+                    "session", sid & 0xFFFFFFFFL,
                     "key", Base64.getEncoder().encodeToString(aead),
-                    "udp_port", (long) udpPort()));
+                    "udp_port", (long) udpPort());
+            w.put("nonce", nonce);
+            byte[] json = Json.write(w).getBytes(StandardCharsets.UTF_8);
+            byte[] dg = new byte[1 + json.length];
+            dg[0] = PacketCrypto.HELLO;
+            System.arraycopy(json, 0, dg, 1, json.length);
+            s.welcomeDatagram = dg;
+            sendRaw(dg, from);
             c.send(friendState(k));
             c.send(groupState(k));
             notifyFriends(k);
             notifyGroupMates(k);
+        }
+        if (replaced != null) {
+            sendCloseDatagrams(replaced);
+            replaced.conn.close();
         }
     }
 
@@ -1266,11 +1295,20 @@ public final class VoiceServer {
 
     private void handleUdp(DatagramPacket p) {
         int len = p.getLength();
-        if (len > MAX_UDP_PACKET || len < PacketCrypto.HEADER_LEN + 1 + PacketCrypto.TAG_LEN) {
+        if (len > MAX_UDP_PACKET || len < 2) {
             return;
         }
         byte[] d = p.getData();
         int off = p.getOffset();
+        if ((d[off] & 0xff) == PacketCrypto.HELLO) {
+            if (len <= 600) {
+                handleHello(p);
+            }
+            return;
+        }
+        if (len < PacketCrypto.HEADER_LEN + 1 + PacketCrypto.TAG_LEN) {
+            return;
+        }
         if ((d[off] & 0xff) != PacketCrypto.VERSION) {
             return;
         }
@@ -1291,11 +1329,26 @@ public final class VoiceServer {
         if (!s.replayCommit(counter)) {
             return;
         }
-        s.udpAddr = (InetSocketAddress) p.getSocketAddress();
+        InetSocketAddress from = (InetSocketAddress) p.getSocketAddress();
+        s.conn.lastSeenMs = Conn.now();
+        int kind = pt[0] & 0xff;
+        boolean ctrlBit = counter < 0;
+        if (ctrlBit != (kind >= ReliableStream.KIND_SEGMENT)) {
+            return; // the counter's channel bit and the kind must agree
+        }
+        if (kind >= ReliableStream.KIND_SEGMENT) {
+            // control traffic: its own source address (the app uses a separate socket for it)
+            s.conn.ctrlAddr = from;
+            if (!s.allowControl()) {
+                return;
+            }
+            handleControl(s, kind, pt);
+            return;
+        }
+        s.udpAddr = from;
         if (!s.allow()) {
             return;
         }
-        int kind = pt[0] & 0xff;
         if (kind == 1) {
             // Answer the keep-alive so the phone can prove the UDP path works in both directions.
             sendTo(s, new byte[] {1});
@@ -1335,6 +1388,52 @@ public final class VoiceServer {
             udp.send(new DatagramPacket(out, out.length, to));
         } catch (IOException e) {
             // phone unreachable; drop
+        }
+    }
+
+    private void handleControl(Session s, int kind, byte[] pt) {
+        Conn c = s.conn;
+        long now = Conn.now();
+        if (kind == ReliableStream.KIND_SEGMENT && pt.length > 9) {
+            byte[] bytes = c.stream.onSegment(ReliableStream.getLong(pt, 1), pt, 9, pt.length - 9);
+            c.receive(bytes);
+        } else if (kind == ReliableStream.KIND_ACK && pt.length == 9) {
+            c.stream.onAck(ReliableStream.getLong(pt, 1), now);
+        } else if (kind == PacketCrypto.KIND_CLOSE) {
+            c.close();
+        }
+    }
+
+    /** Send control plaintext (segment, ack) to the phone's control address. */
+    private void sendControl(Session s, byte[] plaintext) {
+        if (s == null || stopping) {
+            return;
+        }
+        InetSocketAddress to = s.conn.ctrlAddr;
+        if (to == null) {
+            return;
+        }
+        byte[] out = PacketCrypto.seal(s.aeadKey, s.id, s.ctrlCounter.incrementAndGet() | Long.MIN_VALUE,
+                PacketCrypto.DIR_SERVER_TO_CLIENT, plaintext);
+        sendRaw(out, to);
+    }
+
+    private void sendRaw(byte[] datagram, InetSocketAddress to) {
+        try {
+            udp.send(new DatagramPacket(datagram, datagram.length, to));
+        } catch (IOException | RuntimeException e) {
+            // phone unreachable or socket closed; drop
+        }
+    }
+
+    /** Tell a phone its session is over (best effort, a couple of copies). */
+    private void sendCloseDatagrams(Session s) {
+        InetSocketAddress to = s.conn.ctrlAddr;
+        if (to == null) {
+            return;
+        }
+        for (int i = 0; i < 2; i++) {
+            sendControl(s, new byte[] {(byte) PacketCrypto.KIND_CLOSE});
         }
     }
 

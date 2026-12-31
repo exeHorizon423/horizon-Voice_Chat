@@ -11,7 +11,7 @@ Open the repository's **Actions** tab, pick the latest **android** run, and down
 1. Choose a language (English, हिन्दी, বাংলা).
 2. Allow the permissions one by one: microphone, notifications, display over other apps,
    run in the background (battery), auto-start.
-3. Enter the server IP, the TCP port, the UDP port and your Minecraft name, then **Check connection**.
+3. Enter the server IP, the UDP port and your Minecraft name, then **Check connection**.
 4. Press **Connect** once on the Home tab, then open Minecraft. Voice keeps running in the background.
 
 ## Notes

@@ -17,6 +17,10 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public final class PacketCrypto {
     public static final int VERSION = 1;
+    /** First byte of a plaintext login datagram (hello and its answer). */
+    public static final int HELLO = 2;
+    /** Plaintext kind: the session is over (either direction). */
+    public static final int KIND_CLOSE = 5;
     public static final int HEADER_LEN = 13;
     public static final int TAG_LEN = 16;
     public static final int DIR_CLIENT_TO_SERVER = 0;
