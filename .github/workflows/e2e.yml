@@ -62,6 +62,11 @@ jobs:
           HV_E2E_PORT: ${{ env.VOICE_PORT }}
         run: gradle testDebugUnitTest --tests '*ConnectionCheckTest' --no-daemon
 
+      - name: Why the app test failed
+        if: failure()
+        run: |
+          f=android/app/build/test-results/testDebugUnitTest/TEST-dev.horizonvoice.app.ConnectionCheckTest.xml
+          grep -A3 "<failure" "$f" | head -20 || true
       - name: Show that the real-server checks ran and were not skipped
         run: |
           f=android/app/build/test-results/testDebugUnitTest/TEST-dev.horizonvoice.app.ConnectionCheckTest.xml

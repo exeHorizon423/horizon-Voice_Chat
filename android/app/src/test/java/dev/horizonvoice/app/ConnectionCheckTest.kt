@@ -69,13 +69,15 @@ class ConnectionCheckTest {
         assertEquals("not_whitelisted", ControlClient.check("127.0.0.1", port!!, "Mallory", 8000))
     }
 
+    private var dump: () -> String = { "" }
+
     private fun waitFor(what: String, ms: Long = 10_000, cond: () -> Boolean) {
         val end = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < end) {
             if (cond()) return
             Thread.sleep(50)
         }
-        throw AssertionError("timed out waiting for $what")
+        throw AssertionError("timed out waiting for $what; " + dump())
     }
 
     /** The app's own control client: login, player list, friends, a call, over the real plugin. */
@@ -87,6 +89,11 @@ class ConnectionCheckTest {
         var welcomed = 0
         val a = ControlClient(ServerConfig("127.0.0.1", port!!, "Alice"), "e2e-a", sa) { _, _, p -> welcomed++; assertEquals(port, p) }
         val b = ControlClient(ServerConfig("127.0.0.1", port, "Bob"), "e2e-b", sb) { _, _, _ -> welcomed++ }
+        dump = {
+            "A: link=${sa.value.link} err=${sa.value.error} players=${sa.value.players.size} friends=${sa.value.friends} " +
+                "incoming=${sa.value.incoming} call=${sa.value.call}; " +
+                "B: link=${sb.value.link} err=${sb.value.error} incoming=${sb.value.incoming} friends=${sb.value.friends} call=${sb.value.call}"
+        }
         try {
             a.start(); b.start()
             waitFor("both logged in") { sa.value.link == Link.CONNECTED && sb.value.link == Link.CONNECTED }
