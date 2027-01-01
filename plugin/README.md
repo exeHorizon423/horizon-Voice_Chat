@@ -10,7 +10,7 @@ Relays voice between phones running the Horizon Voice app. It never decodes audi
    - `udp-port`: `auto` (default) uses the Minecraft server port, or set the UDP port your host gave you (e.g. 24455)
    - `server-name`: shown in the app
 4. In your hosting panel open the port as UDP (`udp-port`).
-5. Turn the server whitelist on (`/whitelist on`). Only whitelisted names can log in to the app.
+5. The whitelist is optional. If it is on, a name must be whitelisted; if it is off, the name must belong to a player who has joined the server at least once.
 6. `/horizonvoice status` shows the ports and connected phones. `/horizonvoice reload` restarts it.
 
 ## Notes
@@ -19,3 +19,9 @@ Relays voice between phones running the Horizon Voice app. It never decodes audi
 - Paper 26.x needs Java 25 on the server. The API version is set in `paper/build.gradle.kts`
   (`paperApiVersion`, default `26.3.build.+`).
 - Tests of the voice logic: `bash plugin/run-core-tests.sh` (needs only a JDK).
+
+
+## Where to find the UDP port
+- Hosts with a port panel (for example mcserverhost.com): server -> Advanced / Network -> add or find an extra port, make it **UDP**, then put that number in `udp-port` and the numeric IP in `public-host`.
+- One-port hosts: keep `udp-port: auto` (works only if the host passes UDP on the Minecraft port).
+- Names that go through a host proxy may not pass UDP: use the numeric IP in `public-host`.

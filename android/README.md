@@ -17,3 +17,7 @@ Open the repository's **Actions** tab, pick the latest **android** run, and down
 ## Notes
 - The voice service must be started with the Connect button while the app is open (an Android rule).
 - Use headphones for the cleanest sound; the phone speaker can echo into the microphone.
+
+
+## Server screen
+Server IP accepts a name (`play.example.com`) or a number (`203.0.113.10`). Port (UDP) is the number from the server's setup message (for example `24455`). If a name does not connect but the number does, the name goes through a host proxy: use the number.
