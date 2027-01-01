@@ -161,30 +161,48 @@ Only these things have to be in place:
 
 ## Install the plugin (server)
 
-**1. Upload the jar.** Copy `HorizonVoice-0.3.2.jar` into the server's `plugins` folder and start the server once. It creates `plugins/HorizonVoice/config.yml`.
+**1. Upload the jar.** Copy `HorizonVoice-0.3.3.jar` into the server's `plugins` folder and start the server once. It creates `plugins/HorizonVoice/config.yml`.
 
-**2. Choose one port.** The plugin needs one **UDP** port. Use a port your host lets you open as UDP.
+**2. Get one UDP port.** The plugin needs one **UDP** port that players can reach. Where you find it depends on the host:
 
-**3. Edit `config.yml`.** Example for a server whose IP is `203.0.113.10`:
+- **A host with a port panel (for example mcserverhost.com):** open your server, go to **Advanced** (or *Network* / *Ports*) and look for an extra port or *allocation*. If none is there yet, add one and make sure it is **UDP**. Write down the **IP** and the **port number** the panel shows.
+- **A host with only one port:** leave `udp-port: auto`. The plugin then uses the same number as your Minecraft port, as UDP (Minecraft itself uses TCP, so they do not clash). This only works if your host lets UDP through on that port.
+- **A host that gives no UDP at all:** the plugin cannot work there (the same is true for other voice chat plugins). In the app, **Check connection** tells you.
+
+**3. Edit `config.yml`.** Example for a server whose IP is `203.0.113.10` and whose panel gave you the UDP port `24455`:
 
 ```yaml
-public-ip: "203.0.113.10"
-udp-port: 24455
+public-host: "203.0.113.10"   # the IP (or name) shown to players
+udp-port: 24455               # the UDP port from your panel, or "auto"
 server-name: "My Server"
 allow-second-device: false
 ```
 
-**4. Open the port on your host.** In the hosting panel (or firewall) add:
+- **`public-host`**: write the **numeric IP** from your panel. A name such as `play.example.com` works only if it points straight to the server; many hosts send names through a proxy that does not pass UDP, and then only the numeric IP works. Leave it empty to show players the address they joined with (a numeric address is never shown on its own unless you write it here). The old `public-ip` key still works.
+- **`udp-port`**: the number from your panel, or `auto` for the Minecraft port.
+
+**4. Open the port on your host.** Make sure the port from step 2 is open as **UDP** in the hosting panel (or firewall):
 
 ```
 24455  UDP
 ```
 
-Many hosts need you to add an extra *allocation* or *port* first, then use that number in the config. Make sure it is opened for **UDP**; some panels open TCP only by default. An old `tcp-port` line in the config is ignored.
+Some panels open TCP only by default. An old `tcp-port` line in the config is ignored.
 
 **5. Restart and check.** Restart the server and run `/horizonvoice status`.
 
-**6. Setup message for new players.** The first time a player joins, the plugin shows **only that player** a short message: the app link (yellow, click to open), then the **IP** and the **Port (UDP)** (click a value to copy it). Players who already joined can type `/voice` at any time (no op needed). Optional keys in `config.yml`:
+**6. Welcome message for new players.** The first time a player joins, the plugin shows **only that player** a short message, and a title on the screen saying to open the chat. The message has the app link (yellow, click to open), the **server name**, the **IP** and the **Port (UDP)** (click a value to copy it), for example:
+
+```
+Horizon Voice Chat
+https://github.com/exeHorizon423/horizon-Voice_Chat
+Server: My Server
+IP: 203.0.113.10
+Port (UDP): 24455
+Click a value to copy it, then enter it in the app.
+```
+
+The player copies these into the app. Everyone who joined before can type `/voice` at any time (no op needed) to see it again. Players who already joined can type `/voice` at any time (no op needed). Optional keys in `config.yml`:
 
 ```yaml
 app-name: "Horizon Voice Chat"
@@ -192,7 +210,7 @@ app-url: "https://github.com/exeHorizon423/horizon-Voice_Chat"
 show-to-new-players: true
 ```
 
-If `public-ip` is empty or a placeholder, the address the player joined with is shown. Bedrock players through Geyser may see plain text instead of clickable text (not tested).
+If `public-host` is empty or a placeholder, the address the player joined with is shown; if that is a numeric IP, the line says *(ask the server owner)* until you write the IP in `public-host`. Bedrock players through Geyser may see plain text instead of clickable text (not tested).
 
 **7. Names.** The voice app logs in with the player's name. The server must know that name (see [What the server needs](#what-the-server-needs)). You do **not** have to turn the whitelist on.
 
@@ -200,12 +218,14 @@ If `public-ip` is empty or a placeholder, the address the player joined with is 
 
 1. Install the APK. Allow *install unknown apps* if Android asks.
 2. Pick a language and allow the permissions on the one permissions screen (the *Allow everything* button walks through them).
-3. On the server screen enter your exact Minecraft username and the same values as in the config. Use the numeric IP and the UDP port from your hosting panel; a name like `play.example.com` is not needed:
+3. On the server screen enter your exact Minecraft username and the same values as in the config. Copy the **IP** and the **Port (UDP)** from the welcome message (or `/voice`). Both forms work in the **Server IP** field: a **numeric IP** such as `203.0.113.10`, or a **name** such as `play.example.com` (a name only works if it points straight at the server, not through a proxy):
 
-   | App field | Example |
-   |---|---|
-   | Server IP | `203.0.113.10` |
-   | Port (UDP) | `24455` |
+   | App field | Example with a number | Example with a name |
+   |---|---|---|
+   | Server IP | `203.0.113.10` | `play.example.com` |
+   | Port (UDP) | `24455` | `24455` |
+
+   If the name does not connect but the number does, use the number.
 
 4. Press **Connect**. On Home, **Voice link (UDP)** turns **ON** when voice really reaches the server. If it stays off, the UDP port is not open.
 
