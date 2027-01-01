@@ -2,7 +2,7 @@
 
 Voice chat for Minecraft servers that works **without proximity**: friends call each other one-to-one or in groups from a phone app while the game is open, like a normal phone call.
 
-> **All rights reserved.** The code is public to read and the app is free to use, but this is not open source. Rebuilding it requires credit. See [Copyright and licence](#copyright-and-licence).
+> **MIT licence.** Free to use, modify and share; keep the copyright notice. See [LICENSE](LICENSE).
 
 ---
 
@@ -113,7 +113,7 @@ Every change is built and tested automatically: the Rust engine, the plugin core
 
 ## Copyright and licence
 
-Copyright © 2026 exeHorizon423. **All rights reserved.** Main developer: [exeHorizon423](https://github.com/exeHorizon423/horizon-voice). One licence covers everything: see [LICENSE](LICENSE).
+Copyright © 2026 exeHorizon423. **MIT licence.** Main developer: [exeHorizon423](https://github.com/exeHorizon423/horizon-voice). One licence covers everything: see [LICENSE](LICENSE).
 
 In short:
 

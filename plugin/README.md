@@ -25,3 +25,6 @@ Relays voice between phones running the Horizon Voice app. It never decodes audi
 - Hosts with a port panel (for example mcserverhost.com): server -> Advanced / Network -> add or find an extra port, make it **UDP**, then put that number in `udp-port` and the numeric IP in `public-host`.
 - One-port hosts: keep `udp-port: auto` (works only if the host passes UDP on the Minecraft port).
 - Names that go through a host proxy may not pass UDP: use the numeric IP in `public-host`.
+
+## Privacy
+Voice is encrypted on the network, but the server creates the keys and relays the packets. The server owner and the hosting company can therefore read the files and the running plugin and could listen to voice. Group passwords are stored on the server too. Do not say secrets on a server you do not run yourself. See the main README ("Privacy").

@@ -1,39 +1,21 @@
-Horizon Voice Chat - Licence
+MIT License
 
-Copyright (c) 2026 exeHorizon423. All rights reserved.
-Main developer and copyright holder: exeHorizon423 (https://github.com/exeHorizon423/horizon-voice)
+Copyright (c) 2026 exeHorizon423
 
-This licence covers the whole repository: the Android app, the voice engine,
-the Paper plugin, the protocol and the documentation.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-1. USING THE APP AND PLUGIN (no permission needed)
-   You may download and use the official Horizon Voice Chat app and plugin
-   builds, free of charge, for your own use and your own server, without asking.
-   You may also read the source code in this repository.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-2. RECOMPILING, MODIFYING, REDISTRIBUTING
-   You may NOT compile your own build of this code, modify it, or redistribute
-   it (or any part of it), unless you do ALL of the following:
-   a) Credit the main developer in the README of your project (and in the app
-      or plugin's about text, if it has one): "Based on Horizon Voice Chat by
-      exeHorizon423".
-   b) Include the URL https://github.com/exeHorizon423/horizon-voice in that README.
-   c) State clearly in that README that your build was made WITHOUT the main
-      developer's permission and is unofficial, not made, supported or
-      endorsed by him.
-   d) Keep this licence text and the copyright notice with it.
-   e) Not present the work as your own original creation or use the name
-      "Horizon Voice Chat" in a way that suggests it is the official release.
-   With written permission from the copyright holder, (c) can be left out.
-
-3. IF YOU DO NOT FOLLOW THIS LICENCE
-   Any use of the code beyond section 1 that does not meet every condition in
-   section 2 is not licensed. It is copyright infringement, and the copyright
-   holder may request removal from hosting platforms and take legal action.
-
-4. NO WARRANTY
-   This software is provided "as is", without warranty of any kind. The
-   copyright holder is not liable for any damage arising from its use.
-
-5. COPYRIGHT HOLDER'S RIGHTS
-   All rights not granted here are reserved. This is not an open-source licence.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
