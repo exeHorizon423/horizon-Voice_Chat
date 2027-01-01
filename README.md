@@ -15,7 +15,7 @@
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-6d28d9?style=for-the-badge&labelColor=0b1e2d">
   <img alt="Paper 26.3" src="https://img.shields.io/badge/Paper-26.3-6d28d9?style=for-the-badge&labelColor=0b1e2d">
   <img alt="App 3.1 and plugin 0.3" src="https://img.shields.io/badge/app%203.1%20%C2%B7%20plugin%200.3-6d28d9?style=for-the-badge&labelColor=0b1e2d">
-  <img alt="All rights reserved" src="https://img.shields.io/badge/licence-all%20rights%20reserved-6d28d9?style=for-the-badge&labelColor=0b1e2d">
+  <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-6d28d9?style=for-the-badge&labelColor=0b1e2d">
 </p>
 
 <p align="center">
@@ -236,6 +236,17 @@ If `public-host` is empty or a placeholder, the address the player joined with i
 - **In a call:** next to each person use **Mute** or the **Volume** slider. Use the floating icon to mute or hang up without leaving the game.
 - **Icon picture:** Home → *Floating icon* → *Choose picture*.
 
+## Privacy: who can hear your voice
+
+Please read this before you use voice chat on a hosted server.
+
+- **Against people outside, the voice is protected.** Voice and control packets are encrypted (ChaCha20-Poly1305). Someone watching the network cannot listen in.
+- **Against whoever runs the server, it is not.** The plugin runs on the Minecraft server. That machine belongs to the **server owner or to the hosting company**. The server creates the encryption keys and relays every voice packet, so **the host, its administrators and the people who built the hosting can, if they want, read the files, the console and the running plugin, and could listen to or record your voice.** We do not know if any host does this, and we cannot prevent it.
+- **A password does not change this.** A group password (or any password or code in the app or in `config.yml`) is stored and checked **on the server**. Whoever controls the server can see it. Do not reuse a password you use anywhere else.
+- **What the server stores:** player names, the friends lists, the groups (and their passwords, if set) and the config. There is no e-mail or account system.
+
+What to do: use a host you trust, use your own server if you need more privacy, and **do not say secrets on a server you do not run yourself**. For friends chatting while they play, this is usually fine.
+
 ## Permissions
 
 | Permission | Why |
@@ -257,18 +268,12 @@ If `public-host` is empty or a placeholder, the address the player joined with i
 | Icon does not show | Allow *Display over other apps* in Android settings. |
 | App stops while gaming | Set the app's battery to *Unrestricted*. |
 
-## Copyright and licence
+## Licence (MIT)
 
-Copyright © 2026 **exeHorizon423**. All rights reserved. Main developer: [exeHorizon423](https://github.com/exeHorizon423/horizon-Voice_Chat).
+Copyright © 2026 **exeHorizon423**. Main developer: [exeHorizon423](https://github.com/exeHorizon423/horizon-Voice_Chat).
 
-Free to **use** the official app and plugin. The code is public to **read**. It is **not open source**: recompiling, modifying or redistributing needs credit with the URL above and a statement that it was done without the developer's permission, or it is copyright infringement. Full terms in [LICENSE](LICENSE).
+Horizon Voice Chat is released under the **MIT licence**: the app, the plugin and the voice engine are free to **use, copy, modify, share and even sell**, as long as you **keep the copyright notice and the licence text** (see [LICENSE](LICENSE)) with every copy or substantial part you share. If you modify it and publish your version, please say so clearly in your README and **give credit** to the original project with a link. Removing the copyright notice or presenting the work as entirely your own breaks the licence and is copyright infringement. The software comes **without warranty**.
 
 Minecraft is a trademark of Mojang AB. Not affiliated with Mojang or Microsoft.
 
----
-
-> [!WARNING]
-> ## ⚠️ USE AT YOUR OWN RISK
-> **All rights reserved. Read the copyright.** Horizon Voice Chat is copyrighted by exeHorizon423 and is **not open source**. You may use the official app and plugin, and you may read the code. Copying, recompiling, modifying or redistributing it without following the [LICENSE](LICENSE) (credit, the project URL, and a statement that it was done without the developer's permission) is **copyright infringement**.
->
-> The launchers listed above are **third-party projects**. We did not make them, we do not control them, and we have not reviewed their code or tested each one. Download and install any launcher or app **at your own risk**. We give no warranty and are not responsible for any damage, data loss, account problems or other issues.
+> The launchers listed above are **third-party projects**. We did not make them, we do not control them and we have not reviewed their code, so they are not covered by our licence or our support.
